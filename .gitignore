@@ -1,0 +1,15 @@
+# dependências
+node_modules/
+
+# saída de build (gerada por `npm run build`)
+dist/
+*.tsbuildinfo
+
+# artefatos de deploy (gerados por deploy/redeploy.sh)
+deploy/bundle/
+deploy/*.tgz
+
+# editor / SO
+.vscode/
+.DS_Store
+Thumbs.db
