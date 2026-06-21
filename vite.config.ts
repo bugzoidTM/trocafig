@@ -8,6 +8,10 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       includeAssets: ["favicon.svg"],
+      workbox: {
+        // não deixar o service worker servir index.html para chamadas de API
+        navigateFallbackDenylist: [/^\/api/],
+      },
       manifest: {
         name: "TrocaFig",
         short_name: "TrocaFig",

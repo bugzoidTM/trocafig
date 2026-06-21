@@ -1,34 +1,36 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { MapPin, ChevronRight, ArrowLeftRight } from "lucide-react";
+import { MapPin, ChevronRight, ArrowLeftRight, UserPlus } from "lucide-react";
 import { useApp } from "../context/AppContext";
-import { MOCK_USERS } from "../data/mockUsers";
-import { loadUsers } from "../lib/storage";
-import { MatchResult, rankMatches, toPublic } from "../lib/match";
+import { ApiError, ApiMatch, apiMatches } from "../lib/api";
+import { sortIds } from "../lib/match";
 import { Stamp } from "../components/ui/Stamp";
 import { Perforation } from "../components/ui/Perforation";
 import { Flag } from "../components/ui/Flag";
 import { teamByCode } from "../data/album";
 import { Skeleton } from "../components/ui/Skeleton";
+import { useToast } from "../components/ui/Toast";
 
 export function Matches() {
   const { user } = useApp();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
+  const [matches, setMatches] = useState<ApiMatch[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 550);
-    return () => clearTimeout(t);
+    let active = true;
+    setLoading(true);
+    apiMatches()
+      .then((m) => active && setMatches(m))
+      .catch((e) =>
+        active && setError(e instanceof ApiError ? e.message : "Erro ao carregar.")
+      )
+      .finally(() => active && setLoading(false));
+    return () => {
+      active = false;
+    };
   }, []);
-
-  const matches = useMemo(() => {
-    if (!user) return [];
-    const realOthers = loadUsers()
-      .filter((u) => u.id !== user.id)
-      .map(toPublic);
-    const pool = [...realOthers, ...MOCK_USERS];
-    return rankMatches({ collection: user.collection, city: user.city }, pool);
-  }, [user]);
 
   if (!user) return null;
 
@@ -49,6 +51,8 @@ export function Matches() {
       <div className="mt-6 space-y-4 pb-4">
         {loading ? (
           <LoadingState />
+        ) : error ? (
+          <p className="mt-10 text-center text-sm text-coral">{error}</p>
         ) : matches.length === 0 ? (
           <EmptyMatches />
         ) : (
@@ -71,13 +75,15 @@ function MatchCard({
   best,
   onOpen,
 }: {
-  match: MatchResult;
+  match: ApiMatch;
   best: boolean;
   onOpen: () => void;
 }) {
   const team = teamByCode(match.user.heartTeam);
   const max = match.theyHaveForMe.length + match.iHaveForThem.length;
   const scorePct = Math.min(100, (max / 14) * 100);
+  const theyHave = [...match.theyHaveForMe].sort(sortIds);
+  const iHave = [...match.iHaveForThem].sort(sortIds);
 
   return (
     <button
@@ -103,7 +109,7 @@ function MatchCard({
             </p>
             <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
               <MapPin size={12} />
-              {match.user.city} · {match.user.uf}
+              {match.user.cityName} · {match.user.uf}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -143,10 +149,10 @@ function MatchCard({
 
         {/* mini lists */}
         <div className="mt-3 flex flex-wrap gap-1.5">
-          {match.theyHaveForMe.slice(0, 3).map((id) => (
+          {theyHave.slice(0, 3).map((id) => (
             <Chip key={id} id={id} tone="lime" />
           ))}
-          {match.iHaveForThem.slice(0, 2).map((id) => (
+          {iHave.slice(0, 2).map((id) => (
             <Chip key={id} id={id} tone="coral" />
           ))}
         </div>
@@ -180,15 +186,34 @@ function LoadingState() {
 }
 
 function EmptyMatches() {
+  const toast = useToast();
+
+  async function invite() {
+    const link = `${window.location.origin}/entrar?modo=cadastro`;
+    try {
+      await navigator.clipboard.writeText(link);
+      toast("Link de convite copiado!");
+    } catch {
+      toast(link);
+    }
+  }
+
   return (
     <div className="mt-10 flex flex-col items-center text-center">
       <div className="mb-4 grid h-14 w-14 place-items-center rounded-full border border-line bg-surface">
         <ArrowLeftRight size={22} className="text-faint" />
       </div>
       <p className="max-w-xs text-sm leading-relaxed text-muted">
-        Ainda não apareceu ninguém compatível na sua região. Continue marcando
-        suas figurinhas ou volte mais tarde.
+        Ainda não encontramos trocas compatíveis na sua cidade. Convide outros
+        colecionadores ou volte mais tarde.
       </p>
+      <button
+        onClick={invite}
+        className="mt-5 inline-flex items-center gap-2 rounded-btn border border-line bg-surface px-4 py-2.5 text-sm font-500 text-muted transition-colors hover:text-title"
+      >
+        <UserPlus size={16} />
+        Convidar colecionador
+      </button>
     </div>
   );
 }

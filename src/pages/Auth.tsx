@@ -5,7 +5,7 @@ import { useApp } from "../context/AppContext";
 import { Button } from "../components/ui/Button";
 import { Field, Input } from "../components/ui/Field";
 import { TeamPicker } from "../components/ui/TeamPicker";
-import { CITIES, UFS } from "../data/brazil";
+import { CitySelect } from "../components/ui/CitySelect";
 import { useToast } from "../components/ui/Toast";
 
 export function Auth() {
@@ -21,35 +21,56 @@ export function Auth() {
     name: "",
     email: "",
     password: "",
-    city: "",
-    uf: "SP",
+    uf: "",
+    cityId: "",
+    cityName: "",
     heartTeam: "BRA",
   });
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   function set<K extends keyof typeof form>(key: K, value: string) {
     setForm((f) => ({ ...f, [key]: value }));
   }
 
-  function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    if (busy) return;
+
     if (mode === "login") {
-      const res = login(form.email, form.password);
+      setBusy(true);
+      const res = await login(form.email, form.password);
+      setBusy(false);
       if (!res.ok) return setError(res.error ?? "Não foi possível entrar.");
       navigate("/app/album");
-    } else {
-      if (!form.name || !form.email || !form.password || !form.city) {
-        return setError("Preencha todos os campos.");
-      }
-      if (form.password.length < 4) {
-        return setError("A senha precisa de pelo menos 4 caracteres.");
-      }
-      const res = signup(form);
-      if (!res.ok) return setError(res.error ?? "Não foi possível cadastrar.");
-      toast("Conta criada. Bora marcar suas figurinhas!");
-      navigate("/onboarding");
+      return;
     }
+
+    // signup
+    if (!form.name || !form.email || !form.password) {
+      return setError("Preencha todos os campos.");
+    }
+    if (form.password.length < 4) {
+      return setError("A senha precisa de pelo menos 4 caracteres.");
+    }
+    if (!form.uf) return setError("Escolha o seu estado (UF).");
+    if (!form.cityId) return setError("Selecione sua cidade na lista.");
+
+    setBusy(true);
+    const res = await signup({
+      name: form.name,
+      email: form.email,
+      password: form.password,
+      uf: form.uf,
+      cityId: form.cityId,
+      cityName: form.cityName,
+      heartTeam: form.heartTeam,
+    });
+    setBusy(false);
+    if (!res.ok) return setError(res.error ?? "Não foi possível cadastrar.");
+    toast("Conta criada. Bora marcar suas figurinhas!");
+    navigate("/onboarding");
   }
 
   return (
@@ -128,37 +149,20 @@ export function Auth() {
 
         {mode === "signup" && (
           <>
-            <div className="grid grid-cols-[1fr,90px] gap-3">
-              <Field
-                label="Cidade"
-                hint="Sua cidade ajuda a achar trocas perto de você."
-              >
-                <Input
-                  list="cities"
-                  value={form.city}
-                  onChange={(e) => set("city", e.target.value)}
-                  placeholder="Sua cidade"
-                />
-                <datalist id="cities">
-                  {CITIES.map((c) => (
-                    <option key={c} value={c} />
-                  ))}
-                </datalist>
-              </Field>
-              <Field label="UF">
-                <select
-                  value={form.uf}
-                  onChange={(e) => set("uf", e.target.value)}
-                  className="w-full rounded-input border border-line bg-base px-2 py-3 text-sm text-title outline-none focus:border-lime/70"
-                >
-                  {UFS.map((uf) => (
-                    <option key={uf} value={uf}>
-                      {uf}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </div>
+            <CitySelect
+              value={{ uf: form.uf, cityId: form.cityId, cityName: form.cityName }}
+              onChange={(c) =>
+                setForm((f) => ({
+                  ...f,
+                  uf: c.uf,
+                  cityId: c.cityId,
+                  cityName: c.cityName,
+                }))
+              }
+            />
+            <p className="-mt-1 text-xs text-faint">
+              Sua cidade ajuda a achar trocas perto de você.
+            </p>
 
             <div>
               <span className="mb-1.5 block text-xs font-500 text-muted">
@@ -178,8 +182,12 @@ export function Auth() {
           </div>
         )}
 
-        <Button type="submit" className="mt-1 w-full py-3.5">
-          {mode === "login" ? "Entrar" : "Criar conta"}
+        <Button type="submit" disabled={busy} className="mt-1 w-full py-3.5">
+          {busy
+            ? "Aguarde…"
+            : mode === "login"
+            ? "Entrar"
+            : "Criar conta"}
         </Button>
       </form>
     </div>

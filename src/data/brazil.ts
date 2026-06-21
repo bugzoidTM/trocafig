@@ -4,12 +4,4 @@ export const UFS = [
   "RS", "RO", "RR", "SC", "SP", "SE", "TO",
 ];
 
-// Common BR cities for the autocomplete suggestions (datalist).
-export const CITIES = [
-  "São Paulo", "Rio de Janeiro", "Belo Horizonte", "Brasília", "Salvador",
-  "Fortaleza", "Curitiba", "Recife", "Porto Alegre", "Manaus",
-  "Belém", "Goiânia", "Campinas", "São Luís", "Maceió",
-  "Natal", "Campo Grande", "Teresina", "João Pessoa", "Aracaju",
-  "Cuiabá", "Florianópolis", "Vitória", "Santos", "Ribeirão Preto",
-  "Uberlândia", "Sorocaba", "Niterói", "Joinville", "Londrina",
-];
+// As cidades vêm da base oficial do IBGE, carregadas por UF — ver src/lib/ibge.ts.

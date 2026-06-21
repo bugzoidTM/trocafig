@@ -1,11 +1,11 @@
 import { NavLink } from "react-router-dom";
-import { LayoutGrid, ArrowLeftRight, User, Settings } from "lucide-react";
+import { LayoutGrid, ArrowLeftRight, MessageCircle, User } from "lucide-react";
 
 const items = [
   { to: "/app/album", label: "Álbum", icon: LayoutGrid },
   { to: "/app/matches", label: "Matches", icon: ArrowLeftRight },
+  { to: "/app/conversas", label: "Conversas", icon: MessageCircle },
   { to: "/app/perfil", label: "Perfil", icon: User },
-  { to: "/app/ajustes", label: "Ajustes", icon: Settings },
 ];
 
 export function BottomNav() {
@@ -27,10 +27,7 @@ export function BottomNav() {
           >
             {({ isActive }) => (
               <>
-                <Icon
-                  size={21}
-                  strokeWidth={isActive ? 2.2 : 1.7}
-                />
+                <Icon size={21} strokeWidth={isActive ? 2.2 : 1.7} />
                 <span className="uppercase">{label}</span>
               </>
             )}

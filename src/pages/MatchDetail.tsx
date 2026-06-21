@@ -1,46 +1,57 @@
-import { useMemo } from "react";
-import { Link, Navigate, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, MapPin, MessageCircle } from "lucide-react";
 import { useApp } from "../context/AppContext";
-import { MOCK_USERS } from "../data/mockUsers";
-import { loadUsers } from "../lib/storage";
-import { computeMatch, toPublic } from "../lib/match";
+import { ApiError, ApiMatch, apiCreateConversation, apiMatchDetail } from "../lib/api";
+import { sortIds } from "../lib/match";
 import { Flag } from "../components/ui/Flag";
 import { Stamp } from "../components/ui/Stamp";
 import { Perforation } from "../components/ui/Perforation";
+import { Skeleton } from "../components/ui/Skeleton";
 import { teamByCode } from "../data/album";
+import { useToast } from "../components/ui/Toast";
 
 export function MatchDetail() {
   const { id } = useParams();
   const { user } = useApp();
+  const navigate = useNavigate();
+  const toast = useToast();
 
-  const other = useMemo(() => {
-    const realOthers = loadUsers()
-      .filter((u) => u.id !== user?.id)
-      .map(toPublic);
-    return [...realOthers, ...MOCK_USERS].find((u) => u.id === id);
-  }, [id, user]);
+  const [match, setMatch] = useState<ApiMatch | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [opening, setOpening] = useState(false);
 
-  if (!user) return <Navigate to="/entrar" replace />;
-  if (!other) return <Navigate to="/app/matches" replace />;
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    setLoading(true);
+    apiMatchDetail(id)
+      .then((m) => active && setMatch(m))
+      .catch(() => active && navigate("/app/matches", { replace: true }))
+      .finally(() => active && setLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [id, navigate]);
 
-  const match = computeMatch(
-    { collection: user.collection, city: user.city },
-    other
-  );
-  const team = teamByCode(other.heartTeam);
+  if (!user) return null;
 
-  const waText = encodeURIComponent(
-    `Oi! Vi no TrocaFig que a gente tem figurinhas para trocar.\n\n` +
-      `Você tem que eu preciso: ${
-        match.theyHaveForMe.join(", ") || "—"
-      }\n` +
-      `Eu tenho que você precisa: ${match.iHaveForThem.join(", ") || "—"}\n\n` +
-      `Bora combinar?`
-  );
-  const waLink = other.whatsapp
-    ? `https://wa.me/${other.whatsapp}?text=${waText}`
-    : `https://wa.me/?text=${waText}`;
+  const team = match ? teamByCode(match.user.heartTeam) : undefined;
+  const canTrade =
+    !!match &&
+    (match.theyHaveForMe.length > 0 || match.iHaveForThem.length > 0);
+
+  async function openConversation() {
+    if (!id || opening) return;
+    setOpening(true);
+    try {
+      const conv = await apiCreateConversation(id);
+      navigate(`/app/conversas/${conv.id}`);
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Não foi possível abrir a conversa.");
+      setOpening(false);
+    }
+  }
 
   return (
     <div className="px-5 pb-6">
@@ -56,65 +67,73 @@ export function MatchDetail() {
         </span>
       </header>
 
-      {/* person card */}
-      <div className="mt-5 rounded-card border border-line bg-surface p-4">
-        <div className="flex items-center justify-between">
-          <div className="min-w-0">
-            <p className="truncate font-display text-lg font-700 text-title">
-              {other.name}
-            </p>
-            <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
-              <MapPin size={12} />
-              {other.city} · {other.uf}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            {match.sameCity && <Stamp tone="lime">Sua cidade</Stamp>}
-            {team && <Flag code={team.flag} size={34} />}
-          </div>
+      {loading || !match ? (
+        <div className="mt-5 space-y-4">
+          <Skeleton className="h-28 w-full rounded-card" />
+          <Skeleton className="h-24 w-full rounded-card" />
         </div>
-        <Perforation className="my-3.5" />
-        <div className="flex gap-6">
-          <div>
-            <p className="font-display text-3xl font-700 leading-none text-lime tabular">
-              {match.theyHaveForMe.length}
-            </p>
-            <p className="mt-1 text-[11px] text-muted">para você</p>
+      ) : (
+        <>
+          {/* person card */}
+          <div className="mt-5 rounded-card border border-line bg-surface p-4">
+            <div className="flex items-center justify-between">
+              <div className="min-w-0">
+                <p className="truncate font-display text-lg font-700 text-title">
+                  {match.user.name}
+                </p>
+                <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
+                  <MapPin size={12} />
+                  {match.user.cityName} · {match.user.uf}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {match.sameCity && <Stamp tone="lime">Sua cidade</Stamp>}
+                {team && <Flag code={team.flag} size={34} />}
+              </div>
+            </div>
+            <Perforation className="my-3.5" />
+            <div className="flex gap-6">
+              <div>
+                <p className="font-display text-3xl font-700 leading-none text-lime tabular">
+                  {match.theyHaveForMe.length}
+                </p>
+                <p className="mt-1 text-[11px] text-muted">para você</p>
+              </div>
+              <div>
+                <p className="font-display text-3xl font-700 leading-none text-coral tabular">
+                  {match.iHaveForThem.length}
+                </p>
+                <p className="mt-1 text-[11px] text-muted">para ele</p>
+              </div>
+            </div>
           </div>
-          <div>
-            <p className="font-display text-3xl font-700 leading-none text-coral tabular">
-              {match.iHaveForThem.length}
-            </p>
-            <p className="mt-1 text-[11px] text-muted">para ele</p>
-          </div>
-        </div>
-      </div>
 
-      <StickerList
-        title="Ele tem para você"
-        subtitle="figurinhas que você precisa"
-        ids={match.theyHaveForMe}
-        tone="lime"
-      />
-      <StickerList
-        title="Você tem para ele"
-        subtitle="suas repetidas que ele precisa"
-        ids={match.iHaveForThem}
-        tone="coral"
-      />
+          <StickerList
+            title="Ele tem para você"
+            subtitle="figurinhas que você precisa"
+            ids={[...match.theyHaveForMe].sort(sortIds)}
+            tone="lime"
+          />
+          <StickerList
+            title="Você tem para ele"
+            subtitle="suas repetidas que ele precisa"
+            ids={[...match.iHaveForThem].sort(sortIds)}
+            tone="coral"
+          />
 
-      <a
-        href={waLink}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="mt-7 flex w-full items-center justify-center gap-2 rounded-btn bg-lime py-3.5 text-sm font-600 text-base transition-all duration-150 ease-smooth hover:brightness-105 active:scale-[0.98]"
-      >
-        <MessageCircle size={18} />
-        Chamar no WhatsApp
-      </a>
-      <p className="mt-2 text-center text-xs text-faint">
-        A troca é combinada direto entre vocês.
-      </p>
+          <button
+            onClick={openConversation}
+            disabled={!canTrade || opening}
+            className="mt-7 flex w-full items-center justify-center gap-2 rounded-btn bg-lime py-3.5 text-sm font-600 text-base transition-all duration-150 ease-smooth hover:brightness-105 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <MessageCircle size={18} />
+            {opening ? "Abrindo…" : "Abrir conversa"}
+          </button>
+          <p className="mt-2 text-center text-xs text-faint">
+            A troca é combinada por mensagens, aqui no TrocaFig.
+          </p>
+        </>
+      )}
     </div>
   );
 }

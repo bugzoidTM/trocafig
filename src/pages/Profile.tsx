@@ -34,7 +34,7 @@ export function Profile() {
             {user.name}
           </h1>
           <p className="mt-1 text-sm text-muted">
-            {user.city} · {user.uf}
+            {user.cityName} · {user.uf}
           </p>
         </div>
         <button

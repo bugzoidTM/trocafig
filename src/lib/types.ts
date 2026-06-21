@@ -11,16 +11,22 @@ export type Achievement =
 
 export type User = {
   id: string;
-  name: string;
   email: string;
-  password: string; // mock only — never do this in production
-  city: string;
+  name: string;
   uf: string;
+  cityId: string;
+  cityName: string;
   heartTeam: string; // team code
-  whatsapp?: string;
   collection: Collection;
-  achievements?: Achievement[];
+  achievements?: Achievement[]; // derivado da coleção (não persistido)
 };
 
-// Public-facing user used in matching (no credentials)
-export type PublicUser = Omit<User, "password" | "email">;
+// Public-facing user used in matching / conversations (no credentials)
+export type PublicUser = {
+  id: string;
+  name: string;
+  uf: string;
+  cityId: string;
+  cityName: string;
+  heartTeam: string;
+};

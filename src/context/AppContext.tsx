@@ -8,33 +8,32 @@ import {
   ReactNode,
 } from "react";
 import { Achievement, Collection, StickerState, User } from "../lib/types";
+import { isOnboarded, setOnboarded } from "../lib/storage";
 import {
-  getSession,
-  isOnboarded,
-  loadUsers,
-  saveUsers,
-  setOnboarded,
-  setSession,
-} from "../lib/storage";
+  ApiError,
+  SignupInput,
+  ProfileInput,
+  apiDeleteAccount,
+  apiLogin,
+  apiMe,
+  apiSetSticker,
+  apiSignup,
+  apiUpdateProfile,
+  getToken,
+  setToken,
+} from "../lib/api";
 import { ALL_STICKERS, TOTAL_STICKERS } from "../data/album";
 
-type SignupInput = {
-  name: string;
-  email: string;
-  password: string;
-  city: string;
-  uf: string;
-  heartTeam: string;
-};
+type Result = { ok: boolean; error?: string };
 
 type Ctx = {
   user: User | null;
   ready: boolean;
-  login: (email: string, password: string) => { ok: boolean; error?: string };
-  signup: (input: SignupInput) => { ok: boolean; error?: string };
+  login: (email: string, password: string) => Promise<Result>;
+  signup: (input: SignupInput) => Promise<Result>;
   logout: () => void;
-  updateUser: (patch: Partial<User>) => void;
-  deleteAccount: () => void;
+  updateProfile: (input: ProfileInput) => Promise<Result>;
+  deleteAccount: () => Promise<void>;
   cycleSticker: (id: string) => void;
   setStickerState: (id: string, state: StickerState | null) => void;
   stats: { have: number; need: number; owned: number; total: number };
@@ -44,9 +43,9 @@ type Ctx = {
 
 const AppContext = createContext<Ctx | null>(null);
 
-function computeAchievements(u: User): Achievement[] {
+function computeAchievements(collection: Collection): Achievement[] {
   const out: Achievement[] = [];
-  const states = Object.values(u.collection);
+  const states = Object.values(collection);
   const marked = states.length;
   const owned = states.filter((s) => s === "have").length;
   if (marked >= 1) out.push("first-trade");
@@ -55,144 +54,137 @@ function computeAchievements(u: User): Achievement[] {
   const openingIds = ALL_STICKERS.filter((s) => s.section === "ABERTURA").map(
     (s) => s.id
   );
-  if (openingIds.every((id) => u.collection[id] === "have"))
+  if (openingIds.every((id) => collection[id] === "have"))
     out.push("opening-king");
   return out;
 }
 
+function withAchievements(u: User): User {
+  return { ...u, achievements: computeAchievements(u.collection) };
+}
+
+function errMessage(e: unknown, fallback: string): string {
+  return e instanceof ApiError ? e.message : fallback;
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [users, setUsers] = useState<User[]>([]);
-  const [userId, setUserId] = useState<string | null>(null);
+  const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
   const [onboarded, setOnboardedState] = useState(false);
 
+  // restaura sessão pelo token
   useEffect(() => {
-    const u = loadUsers();
-    setUsers(u);
-    const sid = getSession();
-    if (sid && u.some((x) => x.id === sid)) {
-      setUserId(sid);
-      setOnboardedState(isOnboarded(sid));
-    }
-    setReady(true);
+    let active = true;
+    (async () => {
+      if (getToken()) {
+        try {
+          const u = await apiMe();
+          if (active) {
+            setUser(withAchievements(u));
+            setOnboardedState(isOnboarded(u.id));
+          }
+        } catch {
+          setToken(null);
+        }
+      }
+      if (active) setReady(true);
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const persist = useCallback((next: User[]) => {
-    setUsers(next);
-    saveUsers(next);
-  }, []);
-
-  const user = useMemo(
-    () => users.find((u) => u.id === userId) ?? null,
-    [users, userId]
-  );
-
-  const login = useCallback(
-    (email: string, password: string) => {
-      const found = users.find(
-        (u) => u.email.toLowerCase() === email.trim().toLowerCase()
-      );
-      if (!found) return { ok: false, error: "E-mail não encontrado." };
-      if (found.password !== password)
-        return { ok: false, error: "Senha incorreta." };
-      setUserId(found.id);
-      setSession(found.id);
-      setOnboardedState(isOnboarded(found.id));
+  const login = useCallback(async (email: string, password: string) => {
+    try {
+      const u = await apiLogin(email, password);
+      setUser(withAchievements(u));
+      setOnboardedState(isOnboarded(u.id));
       return { ok: true };
-    },
-    [users]
-  );
+    } catch (e) {
+      return { ok: false, error: errMessage(e, "Não foi possível entrar.") };
+    }
+  }, []);
 
-  const signup = useCallback(
-    (input: SignupInput) => {
-      const exists = users.some(
-        (u) => u.email.toLowerCase() === input.email.trim().toLowerCase()
-      );
-      if (exists) return { ok: false, error: "Esse e-mail já está cadastrado." };
-      const newUser: User = {
-        id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        name: input.name.trim(),
-        email: input.email.trim(),
-        password: input.password,
-        city: input.city.trim(),
-        uf: input.uf,
-        heartTeam: input.heartTeam,
-        collection: {},
-        achievements: [],
-      };
-      const next = [...users, newUser];
-      persist(next);
-      setUserId(newUser.id);
-      setSession(newUser.id);
+  const signup = useCallback(async (input: SignupInput) => {
+    try {
+      const u = await apiSignup(input);
+      setUser(withAchievements(u));
       setOnboardedState(false);
       return { ok: true };
-    },
-    [users, persist]
-  );
-
-  const logout = useCallback(() => {
-    setUserId(null);
-    setSession(null);
+    } catch (e) {
+      return { ok: false, error: errMessage(e, "Não foi possível cadastrar.") };
+    }
   }, []);
 
-  const mutateUser = useCallback(
-    (mutator: (u: User) => User) => {
-      if (!userId) return;
-      const next = users.map((u) => {
-        if (u.id !== userId) return u;
-        const updated = mutator(u);
-        updated.achievements = computeAchievements(updated);
-        return updated;
+  const logout = useCallback(() => {
+    setToken(null);
+    setUser(null);
+    setOnboardedState(false);
+  }, []);
+
+  const updateProfile = useCallback(async (input: ProfileInput) => {
+    try {
+      const u = await apiUpdateProfile(input);
+      setUser(withAchievements(u));
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: errMessage(e, "Não foi possível salvar.") };
+    }
+  }, []);
+
+  const deleteAccount = useCallback(async () => {
+    try {
+      await apiDeleteAccount();
+    } finally {
+      setUser(null);
+      setOnboardedState(false);
+    }
+  }, []);
+
+  // marca uma figurinha (otimista + persiste na API)
+  const applyState = useCallback(
+    (id: string, next: StickerState | null) => {
+      setUser((prev) => {
+        if (!prev) return prev;
+        const collection: Collection = { ...prev.collection };
+        if (next === null) delete collection[id];
+        else collection[id] = next;
+        apiSetSticker(id, next).catch(() => {
+          /* silencioso: estado segue otimista */
+        });
+        return withAchievements({ ...prev, collection });
       });
-      persist(next);
     },
-    [users, userId, persist]
+    []
   );
-
-  const updateUser = useCallback(
-    (patch: Partial<User>) => mutateUser((u) => ({ ...u, ...patch })),
-    [mutateUser]
-  );
-
-  const deleteAccount = useCallback(() => {
-    if (!userId) return;
-    const next = users.filter((u) => u.id !== userId);
-    persist(next);
-    setUserId(null);
-    setSession(null);
-  }, [users, userId, persist]);
 
   const cycleSticker = useCallback(
     (id: string) => {
-      mutateUser((u) => {
-        const current = u.collection[id];
-        const collection: Collection = { ...u.collection };
-        if (current === undefined) collection[id] = "have";
-        else if (current === "have") collection[id] = "need";
-        else delete collection[id];
-        return { ...u, collection };
+      setUser((prev) => {
+        if (!prev) return prev;
+        const current = prev.collection[id];
+        const next: StickerState | null =
+          current === undefined ? "have" : current === "have" ? "need" : null;
+        const collection: Collection = { ...prev.collection };
+        if (next === null) delete collection[id];
+        else collection[id] = next;
+        apiSetSticker(id, next).catch(() => {});
+        return withAchievements({ ...prev, collection });
       });
     },
-    [mutateUser]
+    []
   );
 
   const setStickerState = useCallback(
-    (id: string, state: StickerState | null) => {
-      mutateUser((u) => {
-        const collection: Collection = { ...u.collection };
-        if (state === null) delete collection[id];
-        else collection[id] = state;
-        return { ...u, collection };
-      });
-    },
-    [mutateUser]
+    (id: string, state: StickerState | null) => applyState(id, state),
+    [applyState]
   );
 
   const completeOnboarding = useCallback(() => {
-    if (!userId) return;
-    setOnboarded(userId, true);
+    if (!user) return;
+    setOnboarded(user.id, true);
     setOnboardedState(true);
-  }, [userId]);
+  }, [user]);
 
   const stats = useMemo(() => {
     const values = user ? Object.values(user.collection) : [];
@@ -207,7 +199,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     login,
     signup,
     logout,
-    updateUser,
+    updateProfile,
     deleteAccount,
     cycleSticker,
     setStickerState,

@@ -8,6 +8,8 @@ import { Onboarding } from "./pages/Onboarding";
 import { Album } from "./pages/Album";
 import { Matches } from "./pages/Matches";
 import { MatchDetail } from "./pages/MatchDetail";
+import { Conversations } from "./pages/Conversations";
+import { Conversation } from "./pages/Conversation";
 import { Profile } from "./pages/Profile";
 import { Settings } from "./pages/Settings";
 
@@ -25,6 +27,8 @@ export function App() {
               <Route path="album" element={<Album />} />
               <Route path="matches" element={<Matches />} />
               <Route path="matches/:id" element={<MatchDetail />} />
+              <Route path="conversas" element={<Conversations />} />
+              <Route path="conversas/:id" element={<Conversation />} />
               <Route path="perfil" element={<Profile />} />
               <Route path="ajustes" element={<Settings />} />
             </Route>

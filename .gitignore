@@ -7,7 +7,13 @@ dist/
 
 # artefatos de deploy (gerados por deploy/redeploy.sh)
 deploy/bundle/
+deploy/api-bundle/
 deploy/*.tgz
+
+# segredos (nunca versionar) — só o .example entra no repo
+deploy/*.env
+!deploy/*.env.example
+secrets.env
 
 # editor / SO
 .vscode/

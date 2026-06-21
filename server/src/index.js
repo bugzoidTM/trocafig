@@ -1,0 +1,533 @@
+import express from "express";
+import cors from "cors";
+import { migrate, query, pool } from "./db.js";
+import { hashPassword, verifyPassword, signToken, requireAuth } from "./auth.js";
+import { computeMatch, hasRealMatch } from "./match.js";
+
+const app = express();
+app.use(cors());
+app.use(express.json({ limit: "256kb" }));
+
+const wrap = (fn) => (req, res) =>
+  Promise.resolve(fn(req, res)).catch((err) => {
+    console.error(err);
+    res.status(500).json({ error: "Erro interno." });
+  });
+
+// ---------- helpers ----------
+
+async function getCollectionMap(userId) {
+  const r = await query(
+    "SELECT sticker_id, state FROM collections WHERE user_id = $1",
+    [userId]
+  );
+  const map = {};
+  for (const row of r.rows) map[row.sticker_id] = row.state;
+  return map;
+}
+
+async function loadUser(userId) {
+  const r = await query(
+    `SELECT u.id, u.email, p.name, p.uf, p.city_id, p.city_name, p.heart_team
+       FROM users u JOIN profiles p ON p.user_id = u.id
+      WHERE u.id = $1`,
+    [userId]
+  );
+  if (!r.rows.length) return null;
+  const row = r.rows[0];
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    uf: row.uf,
+    cityId: row.city_id,
+    cityName: row.city_name,
+    heartTeam: row.heart_team,
+    collection: await getCollectionMap(userId),
+  };
+}
+
+async function isBlockedBetween(u1, u2) {
+  const r = await query(
+    `SELECT 1 FROM blocks
+      WHERE (blocker_id = $1 AND blocked_id = $2)
+         OR (blocker_id = $2 AND blocked_id = $1) LIMIT 1`,
+    [u1, u2]
+  );
+  return r.rows.length > 0;
+}
+
+const orderedPair = (a, b) => (a < b ? [a, b] : [b, a]);
+
+function publicUser(u) {
+  return {
+    id: u.id,
+    name: u.name,
+    uf: u.uf,
+    cityId: u.cityId,
+    cityName: u.cityName,
+    heartTeam: u.heartTeam,
+  };
+}
+
+function validSignup(b) {
+  if (!b || typeof b !== "object") return "Dados inválidos.";
+  const req = ["name", "email", "password", "uf", "cityId", "cityName", "heartTeam"];
+  for (const k of req) if (!b[k] || !String(b[k]).trim()) return "Preencha todos os campos.";
+  if (!/^\S+@\S+\.\S+$/.test(b.email)) return "E-mail inválido.";
+  if (String(b.password).length < 4) return "A senha precisa de pelo menos 4 caracteres.";
+  return null;
+}
+
+// ---------- health ----------
+
+app.get("/health", (_req, res) => res.json({ ok: true }));
+
+// ---------- auth ----------
+
+app.post(
+  "/auth/signup",
+  wrap(async (req, res) => {
+    const b = req.body || {};
+    const err = validSignup(b);
+    if (err) return res.status(400).json({ error: err });
+
+    const email = String(b.email).trim().toLowerCase();
+    const exists = await query("SELECT 1 FROM users WHERE email = $1", [email]);
+    if (exists.rows.length)
+      return res.status(409).json({ error: "Esse e-mail já está cadastrado." });
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const u = await client.query(
+        "INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id",
+        [email, await hashPassword(String(b.password))]
+      );
+      const userId = u.rows[0].id;
+      await client.query(
+        `INSERT INTO profiles (user_id, name, uf, city_id, city_name, heart_team)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          userId,
+          String(b.name).trim(),
+          String(b.uf).trim(),
+          String(b.cityId).trim(),
+          String(b.cityName).trim(),
+          String(b.heartTeam).trim(),
+        ]
+      );
+      await client.query("COMMIT");
+      const user = await loadUser(userId);
+      return res.status(201).json({ token: signToken(userId), user });
+    } catch (e) {
+      await client.query("ROLLBACK");
+      throw e;
+    } finally {
+      client.release();
+    }
+  })
+);
+
+app.post(
+  "/auth/login",
+  wrap(async (req, res) => {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const password = String(req.body?.password || "");
+    const r = await query(
+      "SELECT id, password_hash FROM users WHERE email = $1",
+      [email]
+    );
+    if (!r.rows.length)
+      return res.status(401).json({ error: "E-mail não encontrado." });
+    const ok = await verifyPassword(password, r.rows[0].password_hash);
+    if (!ok) return res.status(401).json({ error: "Senha incorreta." });
+    const user = await loadUser(r.rows[0].id);
+    return res.json({ token: signToken(r.rows[0].id), user });
+  })
+);
+
+app.get(
+  "/auth/me",
+  requireAuth,
+  wrap(async (req, res) => {
+    const user = await loadUser(req.userId);
+    if (!user) return res.status(404).json({ error: "Usuário não encontrado." });
+    return res.json({ user });
+  })
+);
+
+app.delete(
+  "/auth/account",
+  requireAuth,
+  wrap(async (req, res) => {
+    await query("DELETE FROM users WHERE id = $1", [req.userId]);
+    return res.json({ ok: true });
+  })
+);
+
+// ---------- profile ----------
+
+app.put(
+  "/profile",
+  requireAuth,
+  wrap(async (req, res) => {
+    const b = req.body || {};
+    for (const k of ["name", "uf", "cityId", "cityName", "heartTeam"])
+      if (!b[k] || !String(b[k]).trim())
+        return res.status(400).json({ error: "Preencha todos os campos." });
+    await query(
+      `UPDATE profiles
+          SET name = $2, uf = $3, city_id = $4, city_name = $5, heart_team = $6,
+              updated_at = now()
+        WHERE user_id = $1`,
+      [
+        req.userId,
+        String(b.name).trim(),
+        String(b.uf).trim(),
+        String(b.cityId).trim(),
+        String(b.cityName).trim(),
+        String(b.heartTeam).trim(),
+      ]
+    );
+    return res.json({ user: await loadUser(req.userId) });
+  })
+);
+
+// ---------- collection ----------
+
+app.get(
+  "/collection",
+  requireAuth,
+  wrap(async (req, res) => {
+    return res.json({ collection: await getCollectionMap(req.userId) });
+  })
+);
+
+app.put(
+  "/collection/:stickerId",
+  requireAuth,
+  wrap(async (req, res) => {
+    const stickerId = String(req.params.stickerId);
+    const state = req.body?.state ?? null; // 'have' | 'need' | null
+    if (state === null) {
+      await query(
+        "DELETE FROM collections WHERE user_id = $1 AND sticker_id = $2",
+        [req.userId, stickerId]
+      );
+    } else if (state === "have" || state === "need") {
+      await query(
+        `INSERT INTO collections (user_id, sticker_id, state)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (user_id, sticker_id)
+         DO UPDATE SET state = EXCLUDED.state, updated_at = now()`,
+        [req.userId, stickerId, state]
+      );
+    } else {
+      return res.status(400).json({ error: "Estado inválido." });
+    }
+    return res.json({ ok: true });
+  })
+);
+
+// ---------- matches ----------
+
+app.get(
+  "/matches",
+  requireAuth,
+  wrap(async (req, res) => {
+    const me = await loadUser(req.userId);
+    if (!me) return res.status(404).json({ error: "Usuário não encontrado." });
+
+    // candidatos: todos os outros perfis, exceto quem eu bloqueei ou me bloqueou
+    const profiles = await query(
+      `SELECT p.user_id, p.name, p.uf, p.city_id, p.city_name, p.heart_team
+         FROM profiles p
+        WHERE p.user_id <> $1
+          AND p.user_id NOT IN (
+            SELECT blocked_id FROM blocks WHERE blocker_id = $1
+            UNION
+            SELECT blocker_id FROM blocks WHERE blocked_id = $1
+          )`,
+      [req.userId]
+    );
+    if (!profiles.rows.length) return res.json({ matches: [] });
+
+    const ids = profiles.rows.map((r) => r.user_id);
+    const cols = await query(
+      "SELECT user_id, sticker_id, state FROM collections WHERE user_id = ANY($1)",
+      [ids]
+    );
+    const byUser = new Map();
+    for (const id of ids) byUser.set(id, {});
+    for (const row of cols.rows) byUser.get(row.user_id)[row.sticker_id] = row.state;
+
+    const matches = profiles.rows
+      .map((r) => {
+        const other = {
+          id: r.user_id,
+          name: r.name,
+          uf: r.uf,
+          cityId: r.city_id,
+          cityName: r.city_name,
+          heartTeam: r.heart_team,
+          collection: byUser.get(r.user_id) || {},
+        };
+        const m = computeMatch(me, other);
+        return { user: publicUser(other), ...m };
+      })
+      .filter(hasRealMatch)
+      .sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        if (a.sameCity !== b.sameCity) return a.sameCity ? -1 : 1;
+        return b.theyHaveForMe.length - a.theyHaveForMe.length;
+      });
+
+    return res.json({ matches });
+  })
+);
+
+// match detail (um candidato específico)
+app.get(
+  "/matches/:otherId",
+  requireAuth,
+  wrap(async (req, res) => {
+    const me = await loadUser(req.userId);
+    const other = await loadUser(req.params.otherId);
+    if (!me || !other)
+      return res.status(404).json({ error: "Usuário não encontrado." });
+    const m = computeMatch(me, other);
+    return res.json({ user: publicUser(other), ...m });
+  })
+);
+
+// ---------- conversations ----------
+
+app.post(
+  "/conversations",
+  requireAuth,
+  wrap(async (req, res) => {
+    const otherId = String(req.body?.otherUserId || "");
+    if (!otherId || otherId === req.userId)
+      return res.status(400).json({ error: "Usuário inválido." });
+
+    const me = await loadUser(req.userId);
+    const other = await loadUser(otherId);
+    if (!other) return res.status(404).json({ error: "Usuário não encontrado." });
+    if (await isBlockedBetween(req.userId, otherId))
+      return res.status(403).json({ error: "Conversa indisponível." });
+
+    const m = computeMatch(me, other);
+    if (!hasRealMatch(m))
+      return res
+        .status(403)
+        .json({ error: "Vocês ainda não têm uma troca compatível." });
+
+    const [a, b] = orderedPair(req.userId, otherId);
+    await query(
+      `INSERT INTO conversations (user_a_id, user_b_id)
+       VALUES ($1, $2) ON CONFLICT (user_a_id, user_b_id) DO NOTHING`,
+      [a, b]
+    );
+    const c = await query(
+      "SELECT id, last_message_at FROM conversations WHERE user_a_id = $1 AND user_b_id = $2",
+      [a, b]
+    );
+    return res.status(201).json({
+      conversation: {
+        id: c.rows[0].id,
+        lastMessageAt: c.rows[0].last_message_at,
+        otherUser: publicUser(other),
+      },
+    });
+  })
+);
+
+app.get(
+  "/conversations",
+  requireAuth,
+  wrap(async (req, res) => {
+    const r = await query(
+      `SELECT c.id, c.last_message_at,
+              other.user_id AS other_id, other.name, other.uf,
+              other.city_id, other.city_name, other.heart_team,
+              (SELECT body FROM messages m WHERE m.conversation_id = c.id
+                ORDER BY m.created_at DESC LIMIT 1) AS last_body,
+              (SELECT count(*) FROM messages m
+                WHERE m.conversation_id = c.id AND m.sender_id <> $1
+                  AND m.read_at IS NULL) AS unread
+         FROM conversations c
+         JOIN profiles other
+           ON other.user_id = CASE WHEN c.user_a_id = $1 THEN c.user_b_id ELSE c.user_a_id END
+        WHERE c.user_a_id = $1 OR c.user_b_id = $1
+        ORDER BY c.last_message_at DESC`,
+      [req.userId]
+    );
+    const conversations = r.rows.map((row) => ({
+      id: row.id,
+      lastMessageAt: row.last_message_at,
+      lastBody: row.last_body,
+      unread: Number(row.unread) || 0,
+      otherUser: {
+        id: row.other_id,
+        name: row.name,
+        uf: row.uf,
+        cityId: row.city_id,
+        cityName: row.city_name,
+        heartTeam: row.heart_team,
+      },
+    }));
+    return res.json({ conversations });
+  })
+);
+
+// carrega uma conversa garantindo que o usuário participa dela
+async function loadConversationFor(convId, userId) {
+  const r = await query(
+    `SELECT c.id, c.user_a_id, c.user_b_id, c.last_message_at,
+            other.user_id AS other_id, other.name, other.uf,
+            other.city_id, other.city_name, other.heart_team
+       FROM conversations c
+       JOIN profiles other
+         ON other.user_id = CASE WHEN c.user_a_id = $2 THEN c.user_b_id ELSE c.user_a_id END
+      WHERE c.id = $1 AND (c.user_a_id = $2 OR c.user_b_id = $2)`,
+    [convId, userId]
+  );
+  return r.rows[0] || null;
+}
+
+app.get(
+  "/conversations/:id",
+  requireAuth,
+  wrap(async (req, res) => {
+    const row = await loadConversationFor(req.params.id, req.userId);
+    if (!row) return res.status(404).json({ error: "Conversa não encontrada." });
+    return res.json({
+      conversation: {
+        id: row.id,
+        lastMessageAt: row.last_message_at,
+        otherUser: {
+          id: row.other_id,
+          name: row.name,
+          uf: row.uf,
+          cityId: row.city_id,
+          cityName: row.city_name,
+          heartTeam: row.heart_team,
+        },
+      },
+    });
+  })
+);
+
+app.get(
+  "/conversations/:id/messages",
+  requireAuth,
+  wrap(async (req, res) => {
+    const row = await loadConversationFor(req.params.id, req.userId);
+    if (!row) return res.status(404).json({ error: "Conversa não encontrada." });
+    // marca como lidas as mensagens recebidas
+    await query(
+      `UPDATE messages SET read_at = now()
+        WHERE conversation_id = $1 AND sender_id <> $2 AND read_at IS NULL`,
+      [req.params.id, req.userId]
+    );
+    const r = await query(
+      `SELECT id, sender_id, body, created_at, read_at
+         FROM messages WHERE conversation_id = $1 ORDER BY created_at ASC`,
+      [req.params.id]
+    );
+    const messages = r.rows.map((m) => ({
+      id: m.id,
+      senderId: m.sender_id,
+      body: m.body,
+      createdAt: m.created_at,
+      readAt: m.read_at,
+      mine: m.sender_id === req.userId,
+    }));
+    return res.json({ messages });
+  })
+);
+
+app.post(
+  "/conversations/:id/messages",
+  requireAuth,
+  wrap(async (req, res) => {
+    const body = String(req.body?.body || "").trim();
+    if (!body) return res.status(400).json({ error: "Mensagem vazia." });
+    if (body.length > 2000)
+      return res.status(400).json({ error: "Mensagem muito longa." });
+
+    const row = await loadConversationFor(req.params.id, req.userId);
+    if (!row) return res.status(404).json({ error: "Conversa não encontrada." });
+    if (await isBlockedBetween(req.userId, row.other_id))
+      return res.status(403).json({ error: "Conversa indisponível." });
+
+    const m = await query(
+      `INSERT INTO messages (conversation_id, sender_id, body)
+       VALUES ($1, $2, $3) RETURNING id, sender_id, body, created_at, read_at`,
+      [req.params.id, req.userId, body]
+    );
+    await query(
+      "UPDATE conversations SET last_message_at = now() WHERE id = $1",
+      [req.params.id]
+    );
+    const msg = m.rows[0];
+    return res.status(201).json({
+      message: {
+        id: msg.id,
+        senderId: msg.sender_id,
+        body: msg.body,
+        createdAt: msg.created_at,
+        readAt: msg.read_at,
+        mine: true,
+      },
+    });
+  })
+);
+
+// ---------- segurança (item 8) ----------
+
+app.post(
+  "/blocks",
+  requireAuth,
+  wrap(async (req, res) => {
+    const blockedId = String(req.body?.blockedId || "");
+    if (!blockedId || blockedId === req.userId)
+      return res.status(400).json({ error: "Usuário inválido." });
+    await query(
+      `INSERT INTO blocks (blocker_id, blocked_id) VALUES ($1, $2)
+       ON CONFLICT (blocker_id, blocked_id) DO NOTHING`,
+      [req.userId, blockedId]
+    );
+    return res.json({ ok: true });
+  })
+);
+
+app.post(
+  "/reports",
+  requireAuth,
+  wrap(async (req, res) => {
+    const conversationId = req.body?.conversationId
+      ? String(req.body.conversationId)
+      : null;
+    const reason = req.body?.reason ? String(req.body.reason).slice(0, 1000) : null;
+    await query(
+      "INSERT INTO reports (reporter_id, conversation_id, reason) VALUES ($1, $2, $3)",
+      [req.userId, conversationId, reason]
+    );
+    return res.json({ ok: true });
+  })
+);
+
+// ---------- start ----------
+
+const PORT = process.env.PORT || 8080;
+
+migrate()
+  .then(() => {
+    app.listen(PORT, () => console.log(`trocafig-api ouvindo na porta ${PORT}`));
+  })
+  .catch((err) => {
+    console.error("Falha na migration:", err);
+    process.exit(1);
+  });

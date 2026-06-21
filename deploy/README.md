@@ -1,6 +1,7 @@
 # Deploy — TrocaFig
 
-App estático (Vite/React/PWA) publicado em **https://trocafig.nutef.com**.
+Publicado em **https://trocafig.nutef.com** (VPS com Docker Swarm + Traefik).
+Dois serviços atrás do mesmo domínio: **frontend** estático e **backend** (API) em `/api`.
 
 ## Infra
 
@@ -9,37 +10,48 @@ App estático (Vite/React/PWA) publicado em **https://trocafig.nutef.com**.
 | VPS | `147.93.116.186` (Hostinger, Ubuntu 24.04) |
 | Orquestração | Docker **Swarm** (nó único, manager) |
 | Proxy/TLS | **Traefik v2.11** (rede overlay `Nutef`, certresolver `letsencryptresolver`) |
-| DNS | Cloudflare — registro de `trocafig.nutef.com` → `147.93.116.186` (DNS only) |
-| Serviço | `trocafig_trocafig` (imagem local `trocafig:local`, nginx:alpine servindo `/dist`) |
-| Pasta na VPS | `/root/trocafig` |
-| Chave SSH | `~/.ssh/trocafig_deploy` (gerada para o deploy) |
+| DNS | Cloudflare — `trocafig.nutef.com` → `147.93.116.186` (DNS only) |
+| Frontend | serviço `trocafig_trocafig` — `trocafig:local` (nginx:alpine servindo `/dist`) |
+| Backend | serviço `trocafig-api_trocafig-api` — `trocafig-api:local` (Node/Express, porta 8080) |
+| Banco | Postgres pg16 `postgres2_postgres2` (rede `Nutef`), database **`trocafig`** + role próprio |
+| Pastas na VPS | `/root/trocafig` (front) e `/root/trocafig-api` (api + `secrets.env`) |
+| Chave SSH | `~/.ssh/trocafig_deploy` |
 
-O app é servido por um nginx (ver [nginx.conf](nginx.conf)) com:
-- fallback SPA para `index.html` (React Router);
-- cache imutável para `/assets/*` e `workbox-*.js`;
-- `no-cache` para `index.html`, `sw.js` e `registerSW.js` (garante atualização do PWA).
+### Roteamento (Traefik)
+- `Host(trocafig.nutef.com)` → frontend (nginx, fallback SPA + cache PWA, ver [nginx.conf](nginx.conf)).
+- `Host(trocafig.nutef.com) && PathPrefix(/api)` → backend, com middleware `stripprefix /api`
+  e `priority` maior (ver [trocafig-api-stack.yml](trocafig-api-stack.yml)). Mesmo domínio = sem CORS.
 
-O TLS (Let's Encrypt) é emitido automaticamente pelo Traefik via desafio HTTP-01,
-configurado pelos labels em [trocafig-stack.yml](trocafig-stack.yml).
+TLS Let's Encrypt é emitido automaticamente pelo Traefik (HTTP-01).
+
+### Segredos
+`DATABASE_URL` e `JWT_SECRET` ficam **só na VPS** em `/root/trocafig-api/secrets.env`
+(nunca versionados). O stack do backend os recebe por substituição de variáveis no deploy.
+Modelo em [trocafig-api.env.example](trocafig-api.env.example).
 
 ## Atualizar (redeploy)
 
 A partir da raiz do projeto:
 
 ```bash
-bash deploy/redeploy.sh
+bash deploy/redeploy.sh         # front + api
+bash deploy/redeploy.sh front   # só o frontend
+bash deploy/redeploy.sh api     # só o backend
 ```
 
-Isso builda localmente, envia o `dist/` para a VPS, reconstrói a imagem e atualiza
-o serviço no Swarm — sem reemitir certificado (já persistido no `acme.json` do Traefik).
+Builda, envia para a VPS, reconstrói a imagem e atualiza o serviço no Swarm — sem reemitir
+certificado. A migration do banco (`server/schema.sql`) é idempotente e roda no startup da API.
 
 ## Operação manual na VPS
 
 ```bash
 ssh -i ~/.ssh/trocafig_deploy root@147.93.116.186
 
-docker service ps trocafig_trocafig          # status
-docker service logs trocafig_trocafig         # logs do nginx
-docker service update --force trocafig_trocafig   # recriar tarefa
-docker stack rm trocafig                       # remover tudo
+docker service ps   trocafig-api_trocafig-api      # status do backend
+docker service logs trocafig-api_trocafig-api      # logs do backend
+docker service ps   trocafig_trocafig              # status do frontend
+
+# acesso ao banco (superusuário do pg16):
+CID=$(docker ps -q -f name=postgres2_postgres2)
+docker exec -it "$CID" psql -U usernutef -d trocafig
 ```
