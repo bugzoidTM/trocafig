@@ -57,6 +57,13 @@ export function Auth() {
     if (!form.uf) return setError("Escolha o seu estado (UF).");
     if (!form.cityId) return setError("Selecione sua cidade na lista.");
 
+    let invitedBy: string | null = null;
+    try {
+      invitedBy = localStorage.getItem("trocafig:invitedBy");
+    } catch {
+      invitedBy = null;
+    }
+
     setBusy(true);
     const res = await signup({
       name: form.name,
@@ -66,9 +73,15 @@ export function Auth() {
       cityId: form.cityId,
       cityName: form.cityName,
       heartTeam: form.heartTeam,
+      invitedBy: invitedBy || undefined,
     });
     setBusy(false);
     if (!res.ok) return setError(res.error ?? "Não foi possível cadastrar.");
+    try {
+      localStorage.removeItem("trocafig:invitedBy");
+    } catch {
+      /* ignore */
+    }
     toast("Conta criada. Bora marcar suas figurinhas!");
     navigate("/onboarding");
   }

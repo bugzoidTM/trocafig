@@ -25,11 +25,9 @@ deploy_front() {
   $SCP deploy/trocafig-bundle.tgz "$HOST:/root/trocafig/"
   $SSH "set -e; cd /root/trocafig; tar -xzf trocafig-bundle.tgz; rm -f trocafig-bundle.tgz; \
     docker build -t trocafig:local . ; \
-    if docker service inspect trocafig_trocafig >/dev/null 2>&1; then \
-      docker service update --image trocafig:local --force --detach=true trocafig_trocafig >/dev/null && echo 'front atualizado'; \
-    else \
-      docker stack deploy -c trocafig-stack.yml trocafig && echo 'front criado'; \
-    fi"
+    docker stack deploy -c trocafig-stack.yml trocafig; \
+    docker service update --force --detach=true trocafig_trocafig >/dev/null; \
+    echo 'front publicado'"
 }
 
 deploy_api() {
@@ -44,11 +42,9 @@ deploy_api() {
   $SSH "set -e; cd /root/trocafig-api; tar -xzf trocafig-api-bundle.tgz; rm -f trocafig-api-bundle.tgz; \
     docker build -t trocafig-api:local . ; \
     set -a; . ./secrets.env; set +a; \
-    if docker service inspect trocafig-api_trocafig-api >/dev/null 2>&1; then \
-      docker service update --image trocafig-api:local --force --detach=true trocafig-api_trocafig-api >/dev/null && echo 'api atualizado'; \
-    else \
-      docker stack deploy -c trocafig-api-stack.yml trocafig-api && echo 'api criado'; \
-    fi"
+    docker stack deploy -c trocafig-api-stack.yml trocafig-api; \
+    docker service update --force --detach=true trocafig-api_trocafig-api >/dev/null; \
+    echo 'api publicado'"
 }
 
 case "$TARGET" in

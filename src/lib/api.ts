@@ -1,28 +1,6 @@
 import { StickerState, User, PublicUser } from "./types";
 
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? "/api";
-const TOKEN_KEY = "trocafig:token";
-
-let token: string | null = null;
-try {
-  token = localStorage.getItem(TOKEN_KEY);
-} catch {
-  token = null;
-}
-
-export function getToken(): string | null {
-  return token;
-}
-
-export function setToken(t: string | null): void {
-  token = t;
-  try {
-    if (t) localStorage.setItem(TOKEN_KEY, t);
-    else localStorage.removeItem(TOKEN_KEY);
-  } catch {
-    /* ignore */
-  }
-}
 
 export class ApiError extends Error {
   status: number;
@@ -35,34 +13,33 @@ export class ApiError extends Error {
 type ReqOptions = {
   method?: string;
   body?: unknown;
-  auth?: boolean; // default true
 };
 
+// Autenticação é por cookie HttpOnly (definido pelo backend); o navegador o
+// envia automaticamente com credentials:"include". Nada de token no localStorage.
 async function req<T>(path: string, options: ReqOptions = {}): Promise<T> {
   const headers: Record<string, string> = {};
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
-  if (options.auth !== false && token) headers["Authorization"] = `Bearer ${token}`;
 
   let res: Response;
   try {
     res = await fetch(BASE + path, {
       method: options.method ?? "GET",
       headers,
+      credentials: "include",
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
   } catch {
     throw new ApiError("Sem conexão com o servidor.", 0);
   }
 
-  const data =
-    res.status === 204 ? null : await res.json().catch(() => null);
+  const data = res.status === 204 ? null : await res.json().catch(() => null);
 
   if (!res.ok) {
     const msg =
       (data && typeof data === "object" && "error" in data
         ? (data as { error?: string }).error
         : null) || "Algo deu errado.";
-    if (res.status === 401) setToken(null);
     throw new ApiError(msg, res.status);
   }
   return data as T;
@@ -78,24 +55,27 @@ export type SignupInput = {
   cityId: string;
   cityName: string;
   heartTeam: string;
+  invitedBy?: string | null;
 };
 
 export async function apiSignup(input: SignupInput): Promise<User> {
-  const { token: t, user } = await req<{ token: string; user: User }>(
-    "/auth/signup",
-    { method: "POST", body: input, auth: false }
-  );
-  setToken(t);
+  const { user } = await req<{ user: User }>("/auth/signup", {
+    method: "POST",
+    body: input,
+  });
   return user;
 }
 
 export async function apiLogin(email: string, password: string): Promise<User> {
-  const { token: t, user } = await req<{ token: string; user: User }>(
-    "/auth/login",
-    { method: "POST", body: { email, password }, auth: false }
-  );
-  setToken(t);
+  const { user } = await req<{ user: User }>("/auth/login", {
+    method: "POST",
+    body: { email, password },
+  });
   return user;
+}
+
+export async function apiLogout(): Promise<void> {
+  await req("/auth/logout", { method: "POST" });
 }
 
 export async function apiMe(): Promise<User> {
@@ -121,7 +101,6 @@ export async function apiUpdateProfile(input: ProfileInput): Promise<User> {
 
 export async function apiDeleteAccount(): Promise<void> {
   await req("/auth/account", { method: "DELETE" });
-  setToken(null);
 }
 
 // ---------- collection ----------
@@ -230,4 +209,35 @@ export async function apiReport(
   reason: string
 ): Promise<void> {
   await req("/reports", { method: "POST", body: { conversationId, reason } });
+}
+
+// ---------- notificações / push ----------
+
+export type NotificationsSummary = {
+  unreadMessages: number;
+  newMatches: number;
+  pushEnabled: boolean;
+};
+
+export async function apiNotificationsSummary(): Promise<NotificationsSummary> {
+  return req<NotificationsSummary>("/notifications/summary");
+}
+
+export async function apiMatchesSeen(): Promise<void> {
+  await req("/notifications/matches-seen", { method: "POST" });
+}
+
+export async function apiPushPublicKey(): Promise<{
+  key: string | null;
+  enabled: boolean;
+}> {
+  return req<{ key: string | null; enabled: boolean }>("/push/public-key");
+}
+
+export async function apiPushSubscribe(subscription: unknown): Promise<void> {
+  await req("/push/subscribe", { method: "POST", body: { subscription } });
+}
+
+export async function apiPushUnsubscribe(endpoint: string): Promise<void> {
+  await req("/push/unsubscribe", { method: "POST", body: { endpoint } });
 }

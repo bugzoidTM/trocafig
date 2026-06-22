@@ -23,6 +23,7 @@ import { Flag } from "../components/ui/Flag";
 import { Button } from "../components/ui/Button";
 import { teamByCode } from "../data/album";
 import { useToast } from "../components/ui/Toast";
+import { useNotifications } from "../context/NotificationsContext";
 
 const SUGGESTION = "Oi! Vi no TrocaFig que a gente tem figurinhas para trocar.";
 
@@ -30,6 +31,7 @@ export function Conversation() {
   const { id } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
+  const { refresh: refreshNotifications } = useNotifications();
 
   const [head, setHead] = useState<ConversationHead | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -76,6 +78,11 @@ export function Conversation() {
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
+
+  // ao sair da conversa, atualiza o badge (mensagens foram lidas)
+  useEffect(() => {
+    return () => refreshNotifications();
+  }, [refreshNotifications]);
 
   async function send(e: FormEvent) {
     e.preventDefault();

@@ -1,10 +1,22 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Settings as SettingsIcon, Heart, Trophy, Lock } from "lucide-react";
+import {
+  Settings as SettingsIcon,
+  Heart,
+  Trophy,
+  Lock,
+  Bell,
+  BellRing,
+  Gift,
+} from "lucide-react";
 import { useApp } from "../context/AppContext";
 import { teamByCode } from "../data/album";
 import { Flag } from "../components/ui/Flag";
 import { Stamp } from "../components/ui/Stamp";
 import { Perforation } from "../components/ui/Perforation";
+import { InviteActions } from "../components/InviteActions";
+import { useToast } from "../components/ui/Toast";
+import { enablePush, pushPermission } from "../lib/push";
 import { Achievement } from "../lib/types";
 
 const ACHIEVEMENTS: { id: Achievement; label: string; desc: string }[] = [
@@ -17,6 +29,20 @@ const ACHIEVEMENTS: { id: Achievement; label: string; desc: string }[] = [
 export function Profile() {
   const { user, stats } = useApp();
   const navigate = useNavigate();
+  const toast = useToast();
+  const [perm, setPerm] = useState(pushPermission());
+
+  async function enableNotifications() {
+    const r = await enablePush();
+    setPerm(pushPermission());
+    if (r === "granted") toast("Notificações ativadas!");
+    else if (r === "denied")
+      toast("Permissão negada. Você pode liberar nas configurações do navegador.");
+    else if (r === "unsupported")
+      toast("Seu navegador não suporta notificações.");
+    else toast("Não foi possível ativar agora.");
+  }
+
   if (!user) return null;
 
   const team = teamByCode(user.heartTeam);
@@ -103,6 +129,49 @@ export function Profile() {
             </div>
           );
         })}
+      </div>
+
+      {/* notificações */}
+      {perm !== "unsupported" && (
+        <div className="mt-6 flex items-center gap-3 rounded-card border border-line bg-surface p-4">
+          {perm === "granted" ? (
+            <BellRing size={20} className="shrink-0 text-lime" />
+          ) : (
+            <Bell size={20} className="shrink-0 text-muted" />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="font-display text-sm font-700 text-title">
+              Notificações
+            </p>
+            <p className="text-[11px] leading-tight text-muted">
+              {perm === "granted"
+                ? "Você será avisado de novos matches e mensagens."
+                : "Seja avisado de novos matches e mensagens, mesmo com o app fechado."}
+            </p>
+          </div>
+          {perm !== "granted" && (
+            <button
+              onClick={enableNotifications}
+              className="shrink-0 rounded-btn bg-lime px-3 py-2 text-xs font-600 text-base transition-all active:scale-95"
+            >
+              Ativar
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* convite */}
+      <div className="mt-3 rounded-card border border-line bg-surface p-4">
+        <div className="mb-3 flex items-center gap-2">
+          <Gift size={16} className="text-coral" />
+          <h2 className="font-display text-sm font-700 text-title">
+            Convide a galera da sua cidade
+          </h2>
+        </div>
+        <p className="mb-3 text-[11px] leading-tight text-muted">
+          Quanto mais gente da sua cidade entra, mais trocas aparecem para você.
+        </p>
+        <InviteActions userId={user.id} cityName={user.cityName} />
       </div>
     </div>
   );

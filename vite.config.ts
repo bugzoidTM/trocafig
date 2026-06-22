@@ -6,11 +6,14 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
+      // SW custom (src/sw.js) para suportar Web Push, mantendo o precache.
+      strategies: "injectManifest",
+      srcDir: "src",
+      filename: "sw.js",
       registerType: "autoUpdate",
       includeAssets: ["favicon.svg"],
-      workbox: {
-        // não deixar o service worker servir index.html para chamadas de API
-        navigateFallbackDenylist: [/^\/api/],
+      injectManifest: {
+        globPatterns: ["**/*.{js,css,html,svg,webmanifest}"],
       },
       manifest: {
         name: "TrocaFig",

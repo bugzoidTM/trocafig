@@ -15,12 +15,11 @@ import {
   ProfileInput,
   apiDeleteAccount,
   apiLogin,
+  apiLogout,
   apiMe,
   apiSetSticker,
   apiSignup,
   apiUpdateProfile,
-  getToken,
-  setToken,
 } from "../lib/api";
 import { ALL_STICKERS, TOTAL_STICKERS } from "../data/album";
 
@@ -72,20 +71,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [onboarded, setOnboardedState] = useState(false);
 
-  // restaura sessão pelo token
+  // restaura sessão pelo cookie HttpOnly (apiMe responde 401 se não logado)
   useEffect(() => {
     let active = true;
     (async () => {
-      if (getToken()) {
-        try {
-          const u = await apiMe();
-          if (active) {
-            setUser(withAchievements(u));
-            setOnboardedState(isOnboarded(u.id));
-          }
-        } catch {
-          setToken(null);
+      try {
+        const u = await apiMe();
+        if (active) {
+          setUser(withAchievements(u));
+          setOnboardedState(isOnboarded(u.id));
         }
+      } catch {
+        /* não autenticado */
       }
       if (active) setReady(true);
     })();
@@ -117,7 +114,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
-    setToken(null);
+    apiLogout().catch(() => {});
     setUser(null);
     setOnboardedState(false);
   }, []);

@@ -65,3 +65,27 @@ CREATE TABLE IF NOT EXISTS reports (
   reason          text,
   created_at      timestamptz NOT NULL DEFAULT now()
 );
+
+-- Referral (item 3) e marca de "matches vistos" para o badge (item 4)
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS invited_by uuid REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS matches_seen_at timestamptz;
+
+-- Assinaturas de Web Push (PWA)
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint   text UNIQUE NOT NULL,
+  p256dh     text NOT NULL,
+  auth       text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id);
+
+-- Dedupe de notificação de novo match (par canônico user_low < user_high)
+CREATE TABLE IF NOT EXISTS match_notifications (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_low   uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_high  uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_low, user_high)
+);

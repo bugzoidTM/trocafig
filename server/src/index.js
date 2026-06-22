@@ -1,12 +1,38 @@
 import express from "express";
 import cors from "cors";
+import cookieParser from "cookie-parser";
+import rateLimit from "express-rate-limit";
 import { migrate, query, pool } from "./db.js";
-import { hashPassword, verifyPassword, signToken, requireAuth } from "./auth.js";
+import {
+  hashPassword,
+  verifyPassword,
+  requireAuth,
+  setAuthCookie,
+  clearAuthCookie,
+} from "./auth.js";
 import { computeMatch, hasRealMatch } from "./match.js";
+import {
+  getCollectionMap,
+  loadUser,
+  publicUser,
+  isBlockedBetween,
+  orderedPair,
+} from "./data.js";
+import {
+  pushEnabled,
+  vapidPublicKey,
+  saveSubscription,
+  removeSubscription,
+  sendToUser,
+  messagePayload,
+  scheduleMatchCheck,
+} from "./push.js";
 
 const app = express();
-app.use(cors());
+app.set("trust proxy", 1); // atrás do Traefik (X-Forwarded-For)
+app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: "256kb" }));
+app.use(cookieParser());
 
 const wrap = (fn) => (req, res) =>
   Promise.resolve(fn(req, res)).catch((err) => {
@@ -14,61 +40,33 @@ const wrap = (fn) => (req, res) =>
     res.status(500).json({ error: "Erro interno." });
   });
 
+// ---------- rate limiters ----------
+
+const limiterOpts = { standardHeaders: true, legacyHeaders: false };
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  ...limiterOpts,
+  message: { error: "Muitas tentativas. Tente de novo em alguns minutos." },
+});
+const messageLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  ...limiterOpts,
+  message: { error: "Você está enviando mensagens rápido demais." },
+});
+const safetyLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 40,
+  ...limiterOpts,
+  message: { error: "Muitas ações em pouco tempo. Tente mais tarde." },
+});
+
 // ---------- helpers ----------
 
-async function getCollectionMap(userId) {
-  const r = await query(
-    "SELECT sticker_id, state FROM collections WHERE user_id = $1",
-    [userId]
-  );
-  const map = {};
-  for (const row of r.rows) map[row.sticker_id] = row.state;
-  return map;
-}
-
-async function loadUser(userId) {
-  const r = await query(
-    `SELECT u.id, u.email, p.name, p.uf, p.city_id, p.city_name, p.heart_team
-       FROM users u JOIN profiles p ON p.user_id = u.id
-      WHERE u.id = $1`,
-    [userId]
-  );
-  if (!r.rows.length) return null;
-  const row = r.rows[0];
-  return {
-    id: row.id,
-    email: row.email,
-    name: row.name,
-    uf: row.uf,
-    cityId: row.city_id,
-    cityName: row.city_name,
-    heartTeam: row.heart_team,
-    collection: await getCollectionMap(userId),
-  };
-}
-
-async function isBlockedBetween(u1, u2) {
-  const r = await query(
-    `SELECT 1 FROM blocks
-      WHERE (blocker_id = $1 AND blocked_id = $2)
-         OR (blocker_id = $2 AND blocked_id = $1) LIMIT 1`,
-    [u1, u2]
-  );
-  return r.rows.length > 0;
-}
-
-const orderedPair = (a, b) => (a < b ? [a, b] : [b, a]);
-
-function publicUser(u) {
-  return {
-    id: u.id,
-    name: u.name,
-    uf: u.uf,
-    cityId: u.cityId,
-    cityName: u.cityName,
-    heartTeam: u.heartTeam,
-  };
-}
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isUuid = (s) => typeof s === "string" && UUID_RE.test(s);
 
 function validSignup(b) {
   if (!b || typeof b !== "object") return "Dados inválidos.";
@@ -87,6 +85,7 @@ app.get("/health", (_req, res) => res.json({ ok: true }));
 
 app.post(
   "/auth/signup",
+  authLimiter,
   wrap(async (req, res) => {
     const b = req.body || {};
     const err = validSignup(b);
@@ -97,6 +96,13 @@ app.post(
     if (exists.rows.length)
       return res.status(409).json({ error: "Esse e-mail já está cadastrado." });
 
+    // referral (item 3): só usa se for um usuário válido e diferente
+    let invitedBy = null;
+    if (isUuid(b.invitedBy)) {
+      const inv = await query("SELECT 1 FROM users WHERE id = $1", [b.invitedBy]);
+      if (inv.rows.length) invitedBy = b.invitedBy;
+    }
+
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -106,8 +112,8 @@ app.post(
       );
       const userId = u.rows[0].id;
       await client.query(
-        `INSERT INTO profiles (user_id, name, uf, city_id, city_name, heart_team)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
+        `INSERT INTO profiles (user_id, name, uf, city_id, city_name, heart_team, invited_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
         [
           userId,
           String(b.name).trim(),
@@ -115,11 +121,12 @@ app.post(
           String(b.cityId).trim(),
           String(b.cityName).trim(),
           String(b.heartTeam).trim(),
+          invitedBy,
         ]
       );
       await client.query("COMMIT");
-      const user = await loadUser(userId);
-      return res.status(201).json({ token: signToken(userId), user });
+      setAuthCookie(res, userId);
+      return res.status(201).json({ user: await loadUser(userId) });
     } catch (e) {
       await client.query("ROLLBACK");
       throw e;
@@ -131,6 +138,7 @@ app.post(
 
 app.post(
   "/auth/login",
+  authLimiter,
   wrap(async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const password = String(req.body?.password || "");
@@ -138,14 +146,21 @@ app.post(
       "SELECT id, password_hash FROM users WHERE email = $1",
       [email]
     );
-    if (!r.rows.length)
-      return res.status(401).json({ error: "E-mail não encontrado." });
+    // mensagem genérica: não revela se o e-mail existe (anti-enumeração)
+    const invalid = () =>
+      res.status(401).json({ error: "E-mail ou senha inválidos." });
+    if (!r.rows.length) return invalid();
     const ok = await verifyPassword(password, r.rows[0].password_hash);
-    if (!ok) return res.status(401).json({ error: "Senha incorreta." });
-    const user = await loadUser(r.rows[0].id);
-    return res.json({ token: signToken(r.rows[0].id), user });
+    if (!ok) return invalid();
+    setAuthCookie(res, r.rows[0].id);
+    return res.json({ user: await loadUser(r.rows[0].id) });
   })
 );
+
+app.post("/auth/logout", (_req, res) => {
+  clearAuthCookie(res);
+  res.json({ ok: true });
+});
 
 app.get(
   "/auth/me",
@@ -162,6 +177,7 @@ app.delete(
   requireAuth,
   wrap(async (req, res) => {
     await query("DELETE FROM users WHERE id = $1", [req.userId]);
+    clearAuthCookie(res);
     return res.json({ ok: true });
   })
 );
@@ -209,7 +225,7 @@ app.put(
   requireAuth,
   wrap(async (req, res) => {
     const stickerId = String(req.params.stickerId);
-    const state = req.body?.state ?? null; // 'have' | 'need' | null
+    const state = req.body?.state ?? null;
     if (state === null) {
       await query(
         "DELETE FROM collections WHERE user_id = $1 AND sticker_id = $2",
@@ -226,6 +242,7 @@ app.put(
     } else {
       return res.status(400).json({ error: "Estado inválido." });
     }
+    scheduleMatchCheck(req.userId); // avisa novos matches (debounced)
     return res.json({ ok: true });
   })
 );
@@ -239,7 +256,6 @@ app.get(
     const me = await loadUser(req.userId);
     if (!me) return res.status(404).json({ error: "Usuário não encontrado." });
 
-    // candidatos: todos os outros perfis, exceto quem eu bloqueei ou me bloqueou
     const profiles = await query(
       `SELECT p.user_id, p.name, p.uf, p.city_id, p.city_name, p.heart_team
          FROM profiles p
@@ -273,8 +289,7 @@ app.get(
           heartTeam: r.heart_team,
           collection: byUser.get(r.user_id) || {},
         };
-        const m = computeMatch(me, other);
-        return { user: publicUser(other), ...m };
+        return { user: publicUser(other), ...computeMatch(me, other) };
       })
       .filter(hasRealMatch)
       .sort((a, b) => {
@@ -287,7 +302,6 @@ app.get(
   })
 );
 
-// match detail (um candidato específico)
 app.get(
   "/matches/:otherId",
   requireAuth,
@@ -296,8 +310,7 @@ app.get(
     const other = await loadUser(req.params.otherId);
     if (!me || !other)
       return res.status(404).json({ error: "Usuário não encontrado." });
-    const m = computeMatch(me, other);
-    return res.json({ user: publicUser(other), ...m });
+    return res.json({ user: publicUser(other), ...computeMatch(me, other) });
   })
 );
 
@@ -316,9 +329,7 @@ app.post(
     if (!other) return res.status(404).json({ error: "Usuário não encontrado." });
     if (await isBlockedBetween(req.userId, otherId))
       return res.status(403).json({ error: "Conversa indisponível." });
-
-    const m = computeMatch(me, other);
-    if (!hasRealMatch(m))
+    if (!hasRealMatch(computeMatch(me, other)))
       return res
         .status(403)
         .json({ error: "Vocês ainda não têm uma troca compatível." });
@@ -381,8 +392,8 @@ app.get(
   })
 );
 
-// carrega uma conversa garantindo que o usuário participa dela
 async function loadConversationFor(convId, userId) {
+  if (!isUuid(convId)) return null;
   const r = await query(
     `SELECT c.id, c.user_a_id, c.user_b_id, c.last_message_at,
             other.user_id AS other_id, other.name, other.uf,
@@ -425,7 +436,6 @@ app.get(
   wrap(async (req, res) => {
     const row = await loadConversationFor(req.params.id, req.userId);
     if (!row) return res.status(404).json({ error: "Conversa não encontrada." });
-    // marca como lidas as mensagens recebidas
     await query(
       `UPDATE messages SET read_at = now()
         WHERE conversation_id = $1 AND sender_id <> $2 AND read_at IS NULL`,
@@ -451,6 +461,7 @@ app.get(
 app.post(
   "/conversations/:id/messages",
   requireAuth,
+  messageLimiter,
   wrap(async (req, res) => {
     const body = String(req.body?.body || "").trim();
     if (!body) return res.status(400).json({ error: "Mensagem vazia." });
@@ -471,6 +482,17 @@ app.post(
       "UPDATE conversations SET last_message_at = now() WHERE id = $1",
       [req.params.id]
     );
+
+    // push para o destinatário (caixa de correio)
+    const sender = await query(
+      "SELECT name FROM profiles WHERE user_id = $1",
+      [req.userId]
+    );
+    sendToUser(
+      row.other_id,
+      messagePayload(sender.rows[0]?.name, body, req.params.id)
+    ).catch(() => {});
+
     const msg = m.rows[0];
     return res.status(201).json({
       message: {
@@ -485,14 +507,15 @@ app.post(
   })
 );
 
-// ---------- segurança (item 8) ----------
+// ---------- segurança ----------
 
 app.post(
   "/blocks",
   requireAuth,
+  safetyLimiter,
   wrap(async (req, res) => {
     const blockedId = String(req.body?.blockedId || "");
-    if (!blockedId || blockedId === req.userId)
+    if (!isUuid(blockedId) || blockedId === req.userId)
       return res.status(400).json({ error: "Usuário inválido." });
     await query(
       `INSERT INTO blocks (blocker_id, blocked_id) VALUES ($1, $2)
@@ -506,14 +529,78 @@ app.post(
 app.post(
   "/reports",
   requireAuth,
+  safetyLimiter,
   wrap(async (req, res) => {
-    const conversationId = req.body?.conversationId
-      ? String(req.body.conversationId)
+    const conversationId = isUuid(req.body?.conversationId)
+      ? req.body.conversationId
       : null;
     const reason = req.body?.reason ? String(req.body.reason).slice(0, 1000) : null;
     await query(
       "INSERT INTO reports (reporter_id, conversation_id, reason) VALUES ($1, $2, $3)",
       [req.userId, conversationId, reason]
+    );
+    return res.json({ ok: true });
+  })
+);
+
+// ---------- web push + notificações ----------
+
+app.get("/push/public-key", (_req, res) =>
+  res.json({ key: vapidPublicKey(), enabled: pushEnabled() })
+);
+
+app.post(
+  "/push/subscribe",
+  requireAuth,
+  wrap(async (req, res) => {
+    await saveSubscription(req.userId, req.body?.subscription);
+    return res.json({ ok: true });
+  })
+);
+
+app.post(
+  "/push/unsubscribe",
+  requireAuth,
+  wrap(async (req, res) => {
+    await removeSubscription(req.body?.endpoint);
+    return res.json({ ok: true });
+  })
+);
+
+app.get(
+  "/notifications/summary",
+  requireAuth,
+  wrap(async (req, res) => {
+    const unread = await query(
+      `SELECT count(*) AS n FROM messages m
+         JOIN conversations c ON c.id = m.conversation_id
+        WHERE (c.user_a_id = $1 OR c.user_b_id = $1)
+          AND m.sender_id <> $1 AND m.read_at IS NULL`,
+      [req.userId]
+    );
+    const newMatches = await query(
+      `SELECT count(*) AS n FROM match_notifications mn
+        WHERE (mn.user_low = $1 OR mn.user_high = $1)
+          AND mn.created_at > COALESCE(
+            (SELECT matches_seen_at FROM profiles WHERE user_id = $1),
+            'epoch'::timestamptz)`,
+      [req.userId]
+    );
+    return res.json({
+      unreadMessages: Number(unread.rows[0].n) || 0,
+      newMatches: Number(newMatches.rows[0].n) || 0,
+      pushEnabled: pushEnabled(),
+    });
+  })
+);
+
+app.post(
+  "/notifications/matches-seen",
+  requireAuth,
+  wrap(async (req, res) => {
+    await query(
+      "UPDATE profiles SET matches_seen_at = now() WHERE user_id = $1",
+      [req.userId]
     );
     return res.json({ ok: true });
   })

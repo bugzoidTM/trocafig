@@ -1,9 +1,11 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppProvider } from "./context/AppContext";
+import { NotificationsProvider } from "./context/NotificationsContext";
 import { ToastProvider } from "./components/ui/Toast";
 import { AppLayout } from "./components/AppLayout";
 import { Landing } from "./pages/Landing";
 import { Auth } from "./pages/Auth";
+import { Invite } from "./pages/Invite";
 import { Onboarding } from "./pages/Onboarding";
 import { Album } from "./pages/Album";
 import { Matches } from "./pages/Matches";
@@ -18,9 +20,11 @@ export function App() {
     <AppProvider>
       <ToastProvider>
         <BrowserRouter>
+          <NotificationsProvider>
           <Routes>
             <Route path="/" element={<Landing />} />
             <Route path="/entrar" element={<Auth />} />
+            <Route path="/convite/:userId" element={<Invite />} />
             <Route path="/onboarding" element={<Onboarding />} />
             <Route path="/app" element={<AppLayout />}>
               <Route index element={<Navigate to="album" replace />} />
@@ -34,6 +38,7 @@ export function App() {
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </NotificationsProvider>
         </BrowserRouter>
       </ToastProvider>
     </AppProvider>
