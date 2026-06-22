@@ -30,7 +30,23 @@ import {
 
 const app = express();
 app.set("trust proxy", 1); // atrás do Traefik (X-Forwarded-For)
-app.use(cors({ origin: true, credentials: true }));
+
+// CORS restrito: só a origem do app (e same-origin/curl, sem header Origin).
+const ALLOWED_ORIGINS = (
+  process.env.CORS_ORIGINS || "https://trocafig.nutef.com"
+)
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+app.use(
+  cors({
+    origin(origin, cb) {
+      if (!origin || ALLOWED_ORIGINS.includes(origin)) return cb(null, true);
+      return cb(null, false);
+    },
+    credentials: true,
+  })
+);
 app.use(express.json({ limit: "256kb" }));
 app.use(cookieParser());
 

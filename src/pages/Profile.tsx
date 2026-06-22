@@ -15,6 +15,7 @@ import { Flag } from "../components/ui/Flag";
 import { Stamp } from "../components/ui/Stamp";
 import { Perforation } from "../components/ui/Perforation";
 import { InviteActions } from "../components/InviteActions";
+import { InstallCard } from "../components/InstallPrompt";
 import { useToast } from "../components/ui/Toast";
 import { enablePush, pushPermission } from "../lib/push";
 import { Achievement } from "../lib/types";
@@ -159,6 +160,9 @@ export function Profile() {
           )}
         </div>
       )}
+
+      {/* instalar PWA (abaixo de notificações) */}
+      <InstallCard />
 
       {/* convite */}
       <div className="mt-3 rounded-card border border-line bg-surface p-4">

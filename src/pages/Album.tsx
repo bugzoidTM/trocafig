@@ -14,6 +14,7 @@ import { Flag } from "../components/ui/Flag";
 import { Stamp } from "../components/ui/Stamp";
 import { Perforation } from "../components/ui/Perforation";
 import { StickerGridSkeleton } from "../components/ui/Skeleton";
+import { InstallBanner } from "../components/InstallPrompt";
 
 function sectionHaves(section: Section, c: Collection): number {
   return section.stickers.reduce(
@@ -93,6 +94,7 @@ export function Album() {
           </div>
           <ProgressBar value={stats.owned} total={stats.total} className="mt-2.5" />
         </div>
+        <InstallBanner />
       </header>
 
       {/* section chips */}
