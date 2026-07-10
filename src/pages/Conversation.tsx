@@ -8,6 +8,8 @@ import {
   Ban,
   Flag as FlagIcon,
   ShieldCheck,
+  Handshake,
+  PartyPopper,
 } from "lucide-react";
 import {
   ApiError,
@@ -18,6 +20,7 @@ import {
   apiGetMessages,
   apiReport,
   apiSendMessage,
+  apiTradeDone,
 } from "../lib/api";
 import { Flag } from "../components/ui/Flag";
 import { Button } from "../components/ui/Button";
@@ -39,8 +42,11 @@ export function Conversation() {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [overlay, setOverlay] = useState<null | "block" | "report">(null);
+  const [overlay, setOverlay] = useState<null | "block" | "report" | "trade">(
+    null
+  );
   const [reportReason, setReportReason] = useState("");
+  const [markingTrade, setMarkingTrade] = useState(false);
   const prefilled = useRef(false);
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -52,6 +58,24 @@ export function Conversation() {
     apiGetConversation(id)
       .then((c) => active && setHead(c))
       .catch(() => active && navigate("/app/conversas", { replace: true }));
+
+    // mantém o status de "troca realizada" fresco (o outro lado pode confirmar);
+    // nunca rebaixa flags já true localmente — uma resposta atrasada do poll não
+    // pode desfazer o resultado do POST trade-done
+    const mergeHead = (prev: ConversationHead | null, next: ConversationHead) =>
+      prev
+        ? {
+            ...next,
+            tradeDoneByMe: prev.tradeDoneByMe || next.tradeDoneByMe,
+            tradeDoneByOther: prev.tradeDoneByOther || next.tradeDoneByOther,
+            tradeConfirmed: prev.tradeConfirmed || next.tradeConfirmed,
+          }
+        : next;
+    const th = setInterval(() => {
+      apiGetConversation(id!)
+        .then((c) => active && setHead((prev) => mergeHead(prev, c)))
+        .catch(() => {});
+    }, 12000);
 
     function loadMessages(initial = false) {
       apiGetMessages(id!)
@@ -71,6 +95,7 @@ export function Conversation() {
     return () => {
       active = false;
       clearInterval(t);
+      clearInterval(th);
     };
   }, [id, navigate]);
 
@@ -108,6 +133,27 @@ export function Conversation() {
       navigate("/app/conversas");
     } catch {
       toast("Não foi possível bloquear.");
+      setOverlay(null);
+    }
+  }
+
+  async function confirmTradeDone() {
+    if (!id || markingTrade) return;
+    setMarkingTrade(true);
+    try {
+      const trade = await apiTradeDone(id);
+      setHead((prev) => (prev ? { ...prev, ...trade } : prev));
+      toast(
+        trade.tradeConfirmed
+          ? "Troca confirmada pelos dois! 🎉"
+          : "Troca registrada! Avisamos o outro colecionador."
+      );
+    } catch (err) {
+      toast(
+        err instanceof ApiError ? err.message : "Não foi possível registrar."
+      );
+    } finally {
+      setMarkingTrade(false);
       setOverlay(null);
     }
   }
@@ -200,6 +246,41 @@ export function Conversation() {
         </p>
       </div>
 
+      {/* troca realizada */}
+      {head &&
+        (head.tradeConfirmed ? (
+          <div className="flex items-center justify-center gap-2 border-b border-lime/30 bg-lime/[0.10] px-4 py-2.5">
+            <PartyPopper size={15} className="shrink-0 text-lime" />
+            <p className="text-xs font-600 text-lime">
+              Troca confirmada pelos dois. Bom negócio!
+            </p>
+          </div>
+        ) : head.tradeDoneByMe ? (
+          <div className="flex items-center justify-center gap-2 border-b border-line bg-surface/40 px-4 py-2.5">
+            <Handshake size={15} className="shrink-0 text-lime" />
+            <p className="text-xs text-muted">
+              Você marcou a troca como realizada — aguardando{" "}
+              {head.otherUser.name.split(" ")[0]} confirmar.
+            </p>
+          </div>
+        ) : (
+          <div className="border-b border-line px-4 py-2.5">
+            <button
+              onClick={() => setOverlay("trade")}
+              className={`flex w-full items-center justify-center gap-2 rounded-btn border py-2.5 text-xs font-600 transition-all duration-150 active:scale-[0.98] ${
+                head.tradeDoneByOther
+                  ? "border-lime bg-lime text-base"
+                  : "border-lime/40 bg-lime/[0.08] text-lime"
+              }`}
+            >
+              <Handshake size={15} />
+              {head.tradeDoneByOther
+                ? `${head.otherUser.name.split(" ")[0]} marcou a troca como realizada — confirmar`
+                : "Troca realizada"}
+            </button>
+          </div>
+        ))}
+
       {/* mensagens */}
       <div className="flex-1 overflow-y-auto px-4 py-4">
         {loading ? (
@@ -271,6 +352,38 @@ export function Conversation() {
             </Button>
             <Button variant="danger" onClick={confirmBlock} className="py-2.5">
               Bloquear
+            </Button>
+          </div>
+        </Overlay>
+      )}
+
+      {overlay === "trade" && head && (
+        <Overlay onClose={() => setOverlay(null)}>
+          <div className="mb-2 flex items-center gap-2">
+            <Handshake size={18} className="text-lime" />
+            <h3 className="font-display text-base font-700 text-title">
+              Troca realizada?
+            </h3>
+          </div>
+          <p className="text-sm text-muted">
+            Confirme só se vocês já trocaram as figurinhas de verdade.{" "}
+            {head.otherUser.name.split(" ")[0]} também vai poder confirmar do
+            lado de lá.
+          </p>
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            <Button
+              variant="secondary"
+              onClick={() => setOverlay(null)}
+              className="py-2.5"
+            >
+              Ainda não
+            </Button>
+            <Button
+              onClick={confirmTradeDone}
+              disabled={markingTrade}
+              className="py-2.5"
+            >
+              {markingTrade ? "Registrando…" : "Sim, trocamos!"}
             </Button>
           </div>
         </Overlay>

@@ -70,6 +70,17 @@ export function messagePayload(senderName, body, conversationId) {
   };
 }
 
+export function tradePayload(otherName, conversationId, confirmed) {
+  return {
+    type: "trade",
+    title: confirmed ? "Troca confirmada! 🎉" : "Troca realizada 🤝",
+    body: confirmed
+      ? `Vocês dois confirmaram a troca. Bom negócio!`
+      : `${otherName || "Seu match"} marcou a troca de vocês como realizada. Confirme no app!`,
+    url: `/app/conversas/${conversationId}`,
+  };
+}
+
 function matchPayload(other) {
   return {
     type: "match",

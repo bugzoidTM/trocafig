@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Sparkles, Shield, Users } from "lucide-react";
 import { Sticker } from "../../data/album";
+import { displayId } from "../../data/catalog";
 import { StickerState } from "../../lib/types";
 
 export function StickerCell({
@@ -45,7 +46,9 @@ export function StickerCell({
     <button
       type="button"
       onClick={() => onActivate()}
-      aria-label={`Figurinha ${sticker.id}`}
+      aria-label={`${sticker.kind === "card" ? "Card" : "Figurinha"} ${displayId(
+        sticker.id
+      )}`}
       className={`relative aspect-[3/4] rounded-[10px] border ${borderColor} ${bg} ${
         sticker.metallic ? "metallic" : ""
       } overflow-hidden flex flex-col items-center justify-center select-none transition-transform duration-150 ease-smooth active:scale-[0.97] ${

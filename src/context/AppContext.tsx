@@ -8,7 +8,18 @@ import {
   ReactNode,
 } from "react";
 import { Achievement, Collection, StickerState, User } from "../lib/types";
-import { isOnboarded, setOnboarded } from "../lib/storage";
+import {
+  getActiveCollectible,
+  isOnboarded,
+  setActiveCollectibleStored,
+  setOnboarded,
+} from "../lib/storage";
+import {
+  Collectible,
+  DEFAULT_COLLECTIBLE_ID,
+  belongsTo,
+  collectibleById,
+} from "../data/catalog";
 import {
   ApiError,
   SignupInput,
@@ -35,7 +46,17 @@ type Ctx = {
   deleteAccount: () => Promise<void>;
   cycleSticker: (id: string) => void;
   setStickerState: (id: string, state: StickerState | null) => void;
-  stats: { have: number; need: number; owned: number; total: number };
+  // stats do colecionável ativo + totais gerais (todas as coleções)
+  stats: {
+    have: number;
+    need: number;
+    owned: number;
+    total: number;
+    overallHave: number;
+    overallNeed: number;
+  };
+  activeCollectible: Collectible;
+  setActiveCollectible: (id: string) => void;
   onboarded: boolean;
   completeOnboarding: () => void;
 };
@@ -46,7 +67,10 @@ function computeAchievements(collection: Collection): Achievement[] {
   const out: Achievement[] = [];
   const states = Object.values(collection);
   const marked = states.length;
-  const owned = states.filter((s) => s === "have").length;
+  // "quase completo" olha só o álbum da Copa (ids sem prefixo de coleção)
+  const owned = Object.keys(collection).filter(
+    (id) => !id.includes(":") && collection[id] === "have"
+  ).length;
   if (marked >= 1) out.push("first-trade");
   if (marked >= 10) out.push("ten-marked");
   if (owned >= TOTAL_STICKERS - 30) out.push("almost-done");
@@ -70,6 +94,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
   const [onboarded, setOnboardedState] = useState(false);
+  const [activeCollectibleId, setActiveCollectibleId] = useState<string>(
+    DEFAULT_COLLECTIBLE_ID
+  );
 
   // restaura sessão pelo cookie HttpOnly (apiMe responde 401 se não logado)
   useEffect(() => {
@@ -80,6 +107,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (active) {
           setUser(withAchievements(u));
           setOnboardedState(isOnboarded(u.id));
+          setActiveCollectibleId(collectibleById(getActiveCollectible(u.id)).id);
         }
       } catch {
         /* não autenticado */
@@ -96,6 +124,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const u = await apiLogin(email, password);
       setUser(withAchievements(u));
       setOnboardedState(isOnboarded(u.id));
+      setActiveCollectibleId(collectibleById(getActiveCollectible(u.id)).id);
       return { ok: true };
     } catch (e) {
       return { ok: false, error: errMessage(e, "Não foi possível entrar.") };
@@ -107,6 +136,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const u = await apiSignup(input);
       setUser(withAchievements(u));
       setOnboardedState(false);
+      setActiveCollectibleId(DEFAULT_COLLECTIBLE_ID);
       return { ok: true };
     } catch (e) {
       return { ok: false, error: errMessage(e, "Não foi possível cadastrar.") };
@@ -117,6 +147,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     apiLogout().catch(() => {});
     setUser(null);
     setOnboardedState(false);
+    setActiveCollectibleId(DEFAULT_COLLECTIBLE_ID);
   }, []);
 
   const updateProfile = useCallback(async (input: ProfileInput) => {
@@ -135,6 +166,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } finally {
       setUser(null);
       setOnboardedState(false);
+      setActiveCollectibleId(DEFAULT_COLLECTIBLE_ID);
     }
   }, []);
 
@@ -183,12 +215,43 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setOnboardedState(true);
   }, [user]);
 
+  const activeCollectible = useMemo(
+    () => collectibleById(activeCollectibleId),
+    [activeCollectibleId]
+  );
+
+  const setActiveCollectible = useCallback(
+    (id: string) => {
+      const c = collectibleById(id);
+      setActiveCollectibleId(c.id);
+      if (user) setActiveCollectibleStored(user.id, c.id);
+    },
+    [user]
+  );
+
   const stats = useMemo(() => {
-    const values = user ? Object.values(user.collection) : [];
-    const have = values.filter((s) => s === "have").length;
-    const need = values.filter((s) => s === "need").length;
-    return { have, need, owned: have, total: TOTAL_STICKERS };
-  }, [user]);
+    const collection = user?.collection ?? {};
+    let have = 0;
+    let need = 0;
+    let overallHave = 0;
+    let overallNeed = 0;
+    for (const id of Object.keys(collection)) {
+      const s = collection[id];
+      if (s === "have") overallHave++;
+      else if (s === "need") overallNeed++;
+      if (!belongsTo(id, activeCollectible)) continue;
+      if (s === "have") have++;
+      else if (s === "need") need++;
+    }
+    return {
+      have,
+      need,
+      owned: have,
+      total: activeCollectible.total,
+      overallHave,
+      overallNeed,
+    };
+  }, [user, activeCollectible]);
 
   const value: Ctx = {
     user,
@@ -201,6 +264,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     cycleSticker,
     setStickerState,
     stats,
+    activeCollectible,
+    setActiveCollectible,
     onboarded,
     completeOnboarding,
   };

@@ -4,6 +4,7 @@ import { ArrowLeft, MapPin, MessageCircle } from "lucide-react";
 import { useApp } from "../context/AppContext";
 import { ApiError, ApiMatch, apiCreateConversation, apiMatchDetail } from "../lib/api";
 import { sortIds } from "../lib/match";
+import { displayId } from "../data/catalog";
 import { Flag } from "../components/ui/Flag";
 import { Stamp } from "../components/ui/Stamp";
 import { Perforation } from "../components/ui/Perforation";
@@ -110,7 +111,7 @@ export function MatchDetail() {
 
           <StickerList
             title="Ele tem para você"
-            subtitle="figurinhas que você precisa"
+            subtitle="figurinhas e cards que você precisa"
             ids={[...match.theyHaveForMe].sort(sortIds)}
             tone="lime"
           />
@@ -171,7 +172,7 @@ function StickerList({
               key={id}
               className={`rounded-[5px] border ${border} bg-[#161616] px-2.5 py-1.5 font-display text-xs font-500 tabular ${color}`}
             >
-              {id}
+              {displayId(id)}
             </span>
           ))}
         </div>

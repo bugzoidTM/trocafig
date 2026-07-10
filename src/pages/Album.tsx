@@ -1,12 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Star, Heart } from "lucide-react";
+import { Star, Heart, BookOpen, Layers } from "lucide-react";
 import { useApp } from "../context/AppContext";
-import {
-  ALBUM,
-  GroupBlock,
-  Section,
-  teamByCode,
-} from "../data/album";
+import { GroupBlock, Section, teamByCode } from "../data/album";
+import { COLLECTIBLES } from "../data/catalog";
 import { Collection } from "../lib/types";
 import { StickerCell } from "../components/ui/StickerCell";
 import { ProgressBar, ProgressRing } from "../components/ui/ProgressRing";
@@ -32,27 +28,42 @@ function groupTotal(group: GroupBlock): number {
 }
 
 export function Album() {
-  const { user, stats, cycleSticker } = useApp();
-  const [activeGroup, setActiveGroup] = useState("ABERTURA");
+  const { user, stats, cycleSticker, activeCollectible, setActiveCollectible } =
+    useApp();
+  const [activeGroup, setActiveGroup] = useState(
+    activeCollectible.groups[0].id
+  );
   const [loading, setLoading] = useState(true);
   const scrollTop = useRef<HTMLDivElement>(null);
 
   const collection = user?.collection ?? {};
-  const heartTeam = user ? teamByCode(user.heartTeam) : undefined;
+  const isCopaAlbum = activeCollectible.id === "copa2026";
+  const heartTeam = user && isCopaAlbum ? teamByCode(user.heartTeam) : undefined;
   const heartGroupId = heartTeam?.group;
 
   useEffect(() => {
     setLoading(true);
     const t = setTimeout(() => setLoading(false), 420);
     return () => clearTimeout(t);
-  }, [activeGroup]);
+  }, [activeGroup, activeCollectible.id]);
+
+  // trocou de coleção → volta para o primeiro grupo dela
+  useEffect(() => {
+    setActiveGroup(activeCollectible.groups[0].id);
+  }, [activeCollectible.id]);
 
   const group = useMemo(
-    () => ALBUM.find((g) => g.id === activeGroup) ?? ALBUM[0],
-    [activeGroup]
+    () =>
+      activeCollectible.groups.find((g) => g.id === activeGroup) ??
+      activeCollectible.groups[0],
+    [activeGroup, activeCollectible]
   );
 
-  const hasAnyMark = Object.keys(collection).length > 0;
+  const hasAnyMark = Object.keys(collection).some((id) =>
+    activeCollectible.prefix
+      ? id.startsWith(activeCollectible.prefix)
+      : !id.includes(":")
+  );
 
   return (
     <div ref={scrollTop}>
@@ -61,13 +72,38 @@ export function Album() {
         <div className="flex items-center justify-between">
           <div>
             <p className="text-xs font-500 uppercase tracking-wider text-faint">
-              Meu álbum
+              Minha coleção
             </p>
             <h1 className="font-display text-xl font-700 text-title">
               Olá, {user?.name.split(" ")[0]}
             </h1>
           </div>
           <Stamp tone="muted">2026</Stamp>
+        </div>
+
+        {/* seletor de colecionável */}
+        <div className="no-scrollbar -mx-5 mt-4 flex gap-2 overflow-x-auto px-5">
+          {COLLECTIBLES.map((c) => {
+            const active = c.id === activeCollectible.id;
+            return (
+              <button
+                key={c.id}
+                onClick={() => setActiveCollectible(c.id)}
+                className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-500 transition-colors duration-150 ${
+                  active
+                    ? "border-lime/60 bg-lime/[0.10] text-lime"
+                    : "border-line bg-base text-muted"
+                }`}
+              >
+                {c.kind === "album" ? (
+                  <BookOpen size={13} />
+                ) : (
+                  <Layers size={13} />
+                )}
+                {c.short}
+              </button>
+            );
+          })}
         </div>
 
         <div className="mt-5 grid grid-cols-2 gap-3">
@@ -87,7 +123,9 @@ export function Album() {
 
         <div className="mt-3 rounded-card border border-line bg-surface p-4">
           <div className="flex items-end justify-between">
-            <p className="text-xs text-muted">no álbum</p>
+            <p className="text-xs text-muted">
+              {activeCollectible.kind === "album" ? "no álbum" : "na coleção"}
+            </p>
             <p className="font-display text-sm font-500 text-title tabular">
               <span className="text-lime">{stats.owned}</span> / {stats.total}
             </p>
@@ -109,7 +147,7 @@ export function Album() {
               Minha seleção
             </button>
           )}
-          {ALBUM.map((g) => {
+          {activeCollectible.groups.map((g) => {
             const active = g.id === activeGroup;
             const haves = groupHaves(g, collection);
             const total = groupTotal(g);
@@ -146,7 +184,9 @@ export function Album() {
 
       {/* content */}
       <div className="px-5 pb-6">
-        {!hasAnyMark && activeGroup === "ABERTURA" && <EmptyHint />}
+        {!hasAnyMark && group.id === activeCollectible.groups[0].id && (
+          <EmptyHint />
+        )}
 
         {group.sections.map((section) => (
           <SectionBlock
@@ -193,11 +233,15 @@ function SectionBlock({
         ) : (
           <>
             <div className="grid h-9 w-9 place-items-center rounded-[8px] border border-line bg-surface">
-              <Star size={16} className="text-lime" fill="#9AE600" />
+              {section.type === "opening" ? (
+                <Star size={16} className="text-lime" fill="#9AE600" />
+              ) : (
+                <Layers size={16} className="text-lime" />
+              )}
             </div>
             <div className="flex-1">
               <p className="font-display text-sm font-700 uppercase text-title">
-                Abertura
+                {section.title}
               </p>
             </div>
           </>

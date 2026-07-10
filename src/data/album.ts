@@ -6,17 +6,17 @@ export type Team = {
 };
 
 export type Sticker = {
-  id: string; // "00", "FWC 5", "BRA 10"
+  id: string; // "00", "FWC 5", "BRA 10" — ou prefixado p/ outros colecionáveis ("AXL:5")
   label: string; // big number/text shown on the cell ("00", "5", "10")
   code: string; // section code ("FWC", "BRA") or "" for "00"
   metallic: boolean;
-  kind: "cover" | "fwc" | "crest" | "team-photo" | "player";
+  kind: "cover" | "fwc" | "crest" | "team-photo" | "player" | "card";
   section: string; // section id: "ABERTURA" | team code
 };
 
 export type Section = {
-  id: string; // "ABERTURA" or team code
-  type: "opening" | "team";
+  id: string; // "ABERTURA", team code ou id gerado (outros colecionáveis)
+  type: "opening" | "team" | "generic";
   title: string; // display title
   team?: Team;
   stickers: Sticker[];

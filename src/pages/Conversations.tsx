@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { MessageCircle, ChevronRight, ArrowLeftRight } from "lucide-react";
+import {
+  MessageCircle,
+  ChevronRight,
+  ArrowLeftRight,
+  Handshake,
+} from "lucide-react";
 import { ApiError, ConversationSummary, apiListConversations } from "../lib/api";
 import { Flag } from "../components/ui/Flag";
 import { Skeleton } from "../components/ui/Skeleton";
@@ -74,8 +79,21 @@ export function Conversations() {
               <ConvAvatar heartTeam={c.otherUser.heartTeam} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="truncate font-display text-sm font-700 text-title">
-                    {c.otherUser.name}
+                  <p className="flex min-w-0 items-center gap-1.5 font-display text-sm font-700 text-title">
+                    <span className="truncate">{c.otherUser.name}</span>
+                    {(c.tradeConfirmed || c.tradeDoneByMe || c.tradeDoneByOther) && (
+                      <Handshake
+                        size={14}
+                        className={`shrink-0 ${
+                          c.tradeConfirmed ? "text-lime" : "text-faint"
+                        }`}
+                        aria-label={
+                          c.tradeConfirmed
+                            ? "Troca confirmada"
+                            : "Troca marcada como realizada"
+                        }
+                      />
+                    )}
                   </p>
                   <span className="shrink-0 text-[11px] text-faint">
                     {shortTime(c.lastMessageAt)}
@@ -83,7 +101,9 @@ export function Conversations() {
                 </div>
                 <div className="mt-0.5 flex items-center justify-between gap-2">
                   <p className="truncate text-xs text-muted">
-                    {c.lastBody ?? "Conversa iniciada — diga oi!"}
+                    {c.tradeConfirmed
+                      ? "✓ Troca realizada"
+                      : c.lastBody ?? "Conversa iniciada — diga oi!"}
                   </p>
                   {c.unread > 0 ? (
                     <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-lime px-1.5 font-display text-[11px] font-700 text-base">

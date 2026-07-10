@@ -47,7 +47,8 @@ export function Profile() {
   if (!user) return null;
 
   const team = teamByCode(user.heartTeam);
-  const marked = stats.have + stats.need;
+  // no perfil, os contadores somam todas as coleções (álbum + cards)
+  const marked = stats.overallHave + stats.overallNeed;
   const unlocked = new Set(user.achievements ?? []);
 
   return (
@@ -91,8 +92,8 @@ export function Profile() {
 
       {/* summary */}
       <div className="mt-3 grid grid-cols-3 gap-3">
-        <Stat value={stats.have} label="repetidas" color="text-lime" />
-        <Stat value={stats.need} label="preciso" color="text-coral" />
+        <Stat value={stats.overallHave} label="repetidas" color="text-lime" />
+        <Stat value={stats.overallNeed} label="preciso" color="text-coral" />
         <Stat value={marked} label="marcadas" color="text-title" />
       </div>
 

@@ -25,6 +25,7 @@ import {
   removeSubscription,
   sendToUser,
   messagePayload,
+  tradePayload,
   scheduleMatchCheck,
 } from "./push.js";
 
@@ -382,7 +383,11 @@ app.get(
                 ORDER BY m.created_at DESC LIMIT 1) AS last_body,
               (SELECT count(*) FROM messages m
                 WHERE m.conversation_id = c.id AND m.sender_id <> $1
-                  AND m.read_at IS NULL) AS unread
+                  AND m.read_at IS NULL) AS unread,
+              (SELECT count(*) FROM trade_confirmations t
+                WHERE t.conversation_id = c.id) AS trade_confs,
+              (SELECT count(*) FROM trade_confirmations t
+                WHERE t.conversation_id = c.id AND t.user_id = $1) AS trade_mine
          FROM conversations c
          JOIN profiles other
            ON other.user_id = CASE WHEN c.user_a_id = $1 THEN c.user_b_id ELSE c.user_a_id END
@@ -395,6 +400,9 @@ app.get(
       lastMessageAt: row.last_message_at,
       lastBody: row.last_body,
       unread: Number(row.unread) || 0,
+      tradeDoneByMe: Number(row.trade_mine) > 0,
+      tradeDoneByOther: Number(row.trade_confs) - Number(row.trade_mine) > 0,
+      tradeConfirmed: Number(row.trade_confs) >= 2,
       otherUser: {
         id: row.other_id,
         name: row.name,
@@ -407,6 +415,21 @@ app.get(
     return res.json({ conversations });
   })
 );
+
+// Status do botão "Troca realizada" numa conversa, do ponto de vista de userId.
+async function tradeStatus(convId, userId) {
+  const r = await query(
+    "SELECT user_id, created_at FROM trade_confirmations WHERE conversation_id = $1",
+    [convId]
+  );
+  const mine = r.rows.find((x) => x.user_id === userId);
+  const other = r.rows.find((x) => x.user_id !== userId);
+  return {
+    tradeDoneByMe: !!mine,
+    tradeDoneByOther: !!other,
+    tradeConfirmed: !!(mine && other),
+  };
+}
 
 async function loadConversationFor(convId, userId) {
   if (!isUuid(convId)) return null;
@@ -429,10 +452,12 @@ app.get(
   wrap(async (req, res) => {
     const row = await loadConversationFor(req.params.id, req.userId);
     if (!row) return res.status(404).json({ error: "Conversa não encontrada." });
+    const trade = await tradeStatus(row.id, req.userId);
     return res.json({
       conversation: {
         id: row.id,
         lastMessageAt: row.last_message_at,
+        ...trade,
         otherUser: {
           id: row.other_id,
           name: row.name,
@@ -443,6 +468,40 @@ app.get(
         },
       },
     });
+  })
+);
+
+// Marca a troca desta conversa como realizada (idempotente por usuário).
+// Quando os DOIS participantes marcam, a troca fica "confirmada".
+app.post(
+  "/conversations/:id/trade-done",
+  requireAuth,
+  safetyLimiter,
+  wrap(async (req, res) => {
+    const row = await loadConversationFor(req.params.id, req.userId);
+    if (!row) return res.status(404).json({ error: "Conversa não encontrada." });
+    if (await isBlockedBetween(req.userId, row.other_id))
+      return res.status(403).json({ error: "Conversa indisponível." });
+
+    const ins = await query(
+      `INSERT INTO trade_confirmations (conversation_id, user_id)
+       VALUES ($1, $2)
+       ON CONFLICT (conversation_id, user_id) DO NOTHING
+       RETURNING id`,
+      [row.id, req.userId]
+    );
+    const trade = await tradeStatus(row.id, req.userId);
+
+    if (ins.rows.length) {
+      const me = await query("SELECT name FROM profiles WHERE user_id = $1", [
+        req.userId,
+      ]);
+      sendToUser(
+        row.other_id,
+        tradePayload(me.rows[0]?.name, row.id, trade.tradeConfirmed)
+      ).catch(() => {});
+    }
+    return res.json(trade);
   })
 );
 

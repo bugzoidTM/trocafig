@@ -81,6 +81,17 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 );
 CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id);
 
+-- Confirmação de "Troca realizada" (cada participante confirma uma vez)
+CREATE TABLE IF NOT EXISTS trade_confirmations (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  conversation_id uuid NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  user_id         uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (conversation_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_trade_conf_conversation
+  ON trade_confirmations(conversation_id);
+
 -- Dedupe de notificação de novo match (par canônico user_low < user_high)
 CREATE TABLE IF NOT EXISTS match_notifications (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),

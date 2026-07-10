@@ -3,6 +3,7 @@ import { AppProvider } from "./context/AppContext";
 import { NotificationsProvider } from "./context/NotificationsContext";
 import { ToastProvider } from "./components/ui/Toast";
 import { AppLayout } from "./components/AppLayout";
+import { UpdateBanner } from "./components/UpdateBanner";
 import { Landing } from "./pages/Landing";
 import { Auth } from "./pages/Auth";
 import { Invite } from "./pages/Invite";
@@ -38,6 +39,7 @@ export function App() {
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          <UpdateBanner />
           </NotificationsProvider>
         </BrowserRouter>
       </ToastProvider>

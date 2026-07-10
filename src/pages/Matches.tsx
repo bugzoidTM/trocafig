@@ -5,6 +5,7 @@ import { useApp } from "../context/AppContext";
 import { useNotifications } from "../context/NotificationsContext";
 import { ApiError, ApiMatch, apiMatches } from "../lib/api";
 import { sortIds } from "../lib/match";
+import { displayId } from "../data/catalog";
 import { Stamp } from "../components/ui/Stamp";
 import { Perforation } from "../components/ui/Perforation";
 import { Flag } from "../components/ui/Flag";
@@ -177,7 +178,7 @@ function Chip({ id, tone }: { id: string; tone: "lime" | "coral" }) {
           : "border-coral/30 text-coral/90"
       }`}
     >
-      {id}
+      {displayId(id)}
     </span>
   );
 }

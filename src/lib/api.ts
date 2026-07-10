@@ -136,7 +136,13 @@ export async function apiMatchDetail(otherId: string): Promise<ApiMatch> {
 
 // ---------- conversations ----------
 
-export type ConversationSummary = {
+export type TradeStatus = {
+  tradeDoneByMe: boolean;
+  tradeDoneByOther: boolean;
+  tradeConfirmed: boolean;
+};
+
+export type ConversationSummary = TradeStatus & {
   id: string;
   lastMessageAt: string;
   lastBody: string | null;
@@ -144,7 +150,7 @@ export type ConversationSummary = {
   otherUser: PublicUser;
 };
 
-export type ConversationHead = {
+export type ConversationHead = TradeStatus & {
   id: string;
   lastMessageAt: string;
   otherUser: PublicUser;
@@ -196,6 +202,12 @@ export async function apiSendMessage(id: string, body: string): Promise<Message>
     { method: "POST", body: { body } }
   );
   return message;
+}
+
+export async function apiTradeDone(id: string): Promise<TradeStatus> {
+  return req<TradeStatus>(`/conversations/${id}/trade-done`, {
+    method: "POST",
+  });
 }
 
 // ---------- segurança ----------
