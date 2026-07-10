@@ -7,6 +7,7 @@ import { Field, Input } from "../components/ui/Field";
 import { TeamPicker } from "../components/ui/TeamPicker";
 import { CitySelect } from "../components/ui/CitySelect";
 import { useToast } from "../components/ui/Toast";
+import { FeedbackCard } from "../components/FeedbackCard";
 
 export function Settings() {
   const { user, updateProfile, logout, deleteAccount } = useApp();
@@ -102,6 +103,8 @@ export function Settings() {
           {busy ? "Salvando…" : "Salvar alterações"}
         </Button>
       </div>
+
+      <FeedbackCard />
 
       <div className="mt-8 space-y-3 border-t border-line pt-6">
         <Button

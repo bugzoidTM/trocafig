@@ -9,6 +9,7 @@ import {
 import { ApiError, ConversationSummary, apiListConversations } from "../lib/api";
 import { Flag } from "../components/ui/Flag";
 import { Skeleton } from "../components/ui/Skeleton";
+import { PushBanner } from "../components/PushNudge";
 import { teamByCode } from "../data/album";
 
 function shortTime(iso: string): string {
@@ -58,6 +59,7 @@ export function Conversations() {
         <p className="mt-1 text-sm text-muted">
           Combine suas trocas por aqui, com segurança.
         </p>
+        <PushBanner />
       </header>
 
       <div className="mt-6 space-y-3 pb-4">

@@ -16,6 +16,7 @@ import { Stamp } from "../components/ui/Stamp";
 import { Perforation } from "../components/ui/Perforation";
 import { InviteActions } from "../components/InviteActions";
 import { InstallCard } from "../components/InstallPrompt";
+import { FeedbackCard } from "../components/FeedbackCard";
 import { useToast } from "../components/ui/Toast";
 import { enablePush, pushPermission } from "../lib/push";
 import { Achievement } from "../lib/types";
@@ -148,10 +149,12 @@ export function Profile() {
             <p className="text-[11px] leading-tight text-muted">
               {perm === "granted"
                 ? "Você será avisado de novos matches e mensagens."
-                : "Seja avisado de novos matches e mensagens, mesmo com o app fechado."}
+                : perm === "denied"
+                  ? "Notificações bloqueadas no navegador. Libere nas configurações do site para receber avisos."
+                  : "Seja avisado de novos matches e mensagens, mesmo com o app fechado."}
             </p>
           </div>
-          {perm !== "granted" && (
+          {perm === "default" && (
             <button
               onClick={enableNotifications}
               className="shrink-0 rounded-btn bg-lime px-3 py-2 text-xs font-600 text-base transition-all active:scale-95"
@@ -178,6 +181,9 @@ export function Profile() {
         </p>
         <InviteActions userId={user.id} cityName={user.cityName} />
       </div>
+
+      {/* bugs e sugestões */}
+      <FeedbackCard />
     </div>
   );
 }

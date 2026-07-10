@@ -78,6 +78,15 @@ const safetyLimiter = rateLimit({
   ...limiterOpts,
   message: { error: "Muitas ações em pouco tempo. Tente mais tarde." },
 });
+// bucket próprio (por usuário) para não consumir o limite das ações de
+// segurança (/blocks, /reports) — a rota roda depois do requireAuth
+const feedbackLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  keyGenerator: (req) => String(req.userId),
+  ...limiterOpts,
+  message: { error: "Muitos envios em pouco tempo. Tente mais tarde." },
+});
 
 // ---------- helpers ----------
 
@@ -615,6 +624,34 @@ app.post(
       [req.userId, conversationId, reason]
     );
     return res.json({ ok: true });
+  })
+);
+
+// Bugs e sugestões dos usuários (triagem via psql na VPS)
+app.post(
+  "/feedback",
+  requireAuth,
+  feedbackLimiter,
+  wrap(async (req, res) => {
+    const kind =
+      req.body?.kind === "bug"
+        ? "bug"
+        : req.body?.kind === "sugestao"
+          ? "sugestao"
+          : null;
+    if (!kind) return res.status(400).json({ error: "Tipo inválido." });
+    const body = String(req.body?.body || "").trim();
+    if (!body) return res.status(400).json({ error: "Escreva sua mensagem." });
+    if (body.length > 2000)
+      return res.status(400).json({ error: "Mensagem muito longa." });
+    const appVersion = req.body?.appVersion
+      ? String(req.body.appVersion).slice(0, 40)
+      : null;
+    await query(
+      "INSERT INTO feedback (user_id, kind, body, app_version) VALUES ($1, $2, $3, $4)",
+      [req.userId, kind, body, appVersion]
+    );
+    return res.status(201).json({ ok: true });
   })
 );
 

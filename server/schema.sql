@@ -81,6 +81,16 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 );
 CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id);
 
+-- Feedback dos usuários (bugs e sugestões), lido via psql
+CREATE TABLE IF NOT EXISTS feedback (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     uuid REFERENCES users(id) ON DELETE SET NULL,
+  kind        text NOT NULL CHECK (kind IN ('bug', 'sugestao')),
+  body        text NOT NULL,
+  app_version text,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+
 -- Confirmação de "Troca realizada" (cada participante confirma uma vez)
 CREATE TABLE IF NOT EXISTS trade_confirmations (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -223,6 +223,14 @@ export async function apiReport(
   await req("/reports", { method: "POST", body: { conversationId, reason } });
 }
 
+export async function apiSendFeedback(
+  kind: "bug" | "sugestao",
+  body: string,
+  appVersion?: string
+): Promise<void> {
+  await req("/feedback", { method: "POST", body: { kind, body, appVersion } });
+}
+
 // ---------- notificações / push ----------
 
 export type NotificationsSummary = {
