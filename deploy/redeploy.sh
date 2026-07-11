@@ -39,6 +39,8 @@ deploy_api() {
   $SSH "mkdir -p /root/trocafig-api"
   $SCP deploy/trocafig-api-bundle.tgz "$HOST:/root/trocafig-api/"
   $SCP deploy/trocafig-api-stack.yml "$HOST:/root/trocafig-api/"
+  $SCP deploy/cron-trocafig.sh "$HOST:/root/trocafig-api/"
+  $SSH "sed -i 's/\r\$//' /root/trocafig-api/cron-trocafig.sh; chmod +x /root/trocafig-api/cron-trocafig.sh"
   $SSH "set -e; cd /root/trocafig-api; tar -xzf trocafig-api-bundle.tgz; rm -f trocafig-api-bundle.tgz; \
     docker build -t trocafig-api:local . ; \
     set -a; . ./secrets.env; set +a; \

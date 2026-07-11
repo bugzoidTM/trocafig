@@ -1,0 +1,2 @@
+# Scripts de shell vão para a VPS via scp do working tree — nunca podem ter CRLF
+*.sh text eol=lf

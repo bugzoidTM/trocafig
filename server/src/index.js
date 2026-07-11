@@ -28,6 +28,7 @@ import {
   tradePayload,
   scheduleMatchCheck,
 } from "./push.js";
+import { CEO_REPORT_TO, escapeHtml, sendMail } from "./mail.js";
 
 const app = express();
 app.set("trust proxy", 1); // atrás do Traefik (X-Forwarded-For)
@@ -651,6 +652,24 @@ app.post(
       "INSERT INTO feedback (user_id, kind, body, app_version) VALUES ($1, $2, $3, $4)",
       [req.userId, kind, body, appVersion]
     );
+
+    // encaminha na hora para o e-mail do CEO (assíncrono; falha não afeta o usuário)
+    if (CEO_REPORT_TO) {
+      query("SELECT name FROM profiles WHERE user_id = $1", [req.userId])
+        .then((r) => {
+          const who = r.rows[0]?.name || "usuário";
+          const label = kind === "bug" ? "🐞 Bug" : "💡 Sugestão";
+          return sendMail(
+            CEO_REPORT_TO,
+            `TrocaFig — ${label} de ${who}`,
+            `<p><b>${label}</b> · ${escapeHtml(who)} · v${escapeHtml(appVersion || "?")}</p>` +
+              `<p style="white-space:pre-wrap">${escapeHtml(body)}</p>`,
+            `${label} de ${who} (v${appVersion || "?"}):\n\n${body}`
+          );
+        })
+        .catch((e) => console.error("feedback mail:", e?.message || e));
+    }
+
     return res.status(201).json({ ok: true });
   })
 );

@@ -12,6 +12,13 @@ services:
       VAPID_PUBLIC_KEY: "${VAPID_PUBLIC_KEY}"
       VAPID_PRIVATE_KEY: "${VAPID_PRIVATE_KEY}"
       VAPID_SUBJECT: "${VAPID_SUBJECT:-mailto:contato@nutef.com}"
+      SMTP_HOST: "${SMTP_HOST:-}"
+      SMTP_PORT: "${SMTP_PORT:-587}"
+      SMTP_SECURE: "${SMTP_SECURE:-false}"
+      SMTP_USER: "${SMTP_USER:-}"
+      SMTP_PASS: "${SMTP_PASS:-}"
+      SMTP_FROM: "${SMTP_FROM:-TrocaFig <nao-responda@nutef.com>}"
+      CEO_REPORT_TO: "${CEO_REPORT_TO:-}"
       NODE_ENV: "production"
       PORT: "8080"
     networks:
