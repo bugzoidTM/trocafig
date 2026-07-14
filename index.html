@@ -10,9 +10,58 @@
     <meta name="theme-color" content="#0A0A0A" />
     <meta
       name="description"
-      content="TrocaFig — Complete sua coleção trocando, não comprando. Álbum da Copa 2026, cards Adrenalyn XL e Pokémon TCG."
+      content="Troque figurinhas e cards de graça: marque suas repetidas e o TrocaFig acha quem tem o que falta na sua cidade. Álbum da Copa 2026, Adrenalyn XL e Pokémon TCG."
     />
-    <title>TrocaFig</title>
+    <title>TrocaFig — troque figurinhas da Copa 2026 e cards Pokémon perto de você</title>
+    <link rel="canonical" href="https://trocafig.nutef.com/" />
+
+    <!-- card de compartilhamento (WhatsApp, Facebook, Discord, X) -->
+    <!-- sem og:url: este shell é servido em TODA rota do SPA (try_files), e um
+         og:url fixo faria o Facebook reescrever /convite/<id> para a home,
+         perdendo a atribuição do convite -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TrocaFig" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta
+      property="og:title"
+      content="TrocaFig — complete sua coleção trocando, não comprando"
+    />
+    <meta
+      property="og:description"
+      content="Marque suas repetidas e a gente acha quem troca com você, na sua cidade. Álbum da Copa 2026, Adrenalyn XL e Pokémon TCG. Grátis, sem instalar nada."
+    />
+    <meta property="og:image" content="https://trocafig.nutef.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="TrocaFig — complete sua coleção trocando, não comprando"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="TrocaFig — complete sua coleção trocando, não comprando"
+    />
+    <meta
+      name="twitter:description"
+      content="Marque suas repetidas e a gente acha quem troca com você, na sua cidade. Grátis."
+    />
+    <meta name="twitter:image" content="https://trocafig.nutef.com/og.png" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "TrocaFig",
+        "url": "https://trocafig.nutef.com/",
+        "applicationCategory": "LifestyleApplication",
+        "operatingSystem": "Web",
+        "inLanguage": "pt-BR",
+        "description": "Encontre com quem trocar suas figurinhas e cards repetidos, na sua cidade. Álbum da Copa 2026, Adrenalyn XL e Pokémon TCG.",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BRL" }
+      }
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

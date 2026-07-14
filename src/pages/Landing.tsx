@@ -133,9 +133,12 @@ export function Landing() {
 
         <div className="mt-10 grid gap-4 sm:grid-cols-2">
           {COLLECTIBLES.map((c) => (
-            <div
+            // <a> nativo (não Link): as páginas de checklist são HTML estático,
+            // fora do React Router — ver scripts/seo-pages.ts
+            <a
               key={c.id}
-              className="flex items-center gap-4 rounded-card border border-line bg-surface p-5"
+              href={`/colecoes/${c.slug}/`}
+              className="flex items-center gap-4 rounded-card border border-line bg-surface p-5 transition-colors hover:border-lime/40"
             >
               <div className="grid h-11 w-11 shrink-0 place-items-center rounded-[10px] border border-line bg-base">
                 {c.kind === "album" ? (
@@ -155,7 +158,10 @@ export function Landing() {
                   </span>
                 </p>
               </div>
-            </div>
+              <span className="shrink-0 text-[13px] font-600 text-lime">
+                ver lista
+              </span>
+            </a>
           ))}
         </div>
       </section>

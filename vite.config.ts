@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
+import { seoFiles } from "./scripts/seo-pages";
 
 // Versão do build: package.json + carimbo de data/hora. Injetada no código
 // (__APP_VERSION__) e publicada em /version.json (nunca cacheado) para o
@@ -32,6 +33,17 @@ export default defineConfig({
         });
       },
     },
+    {
+      // Páginas públicas de checklist + sitemap + robots (ver scripts/seo-pages.ts).
+      // Emitidas antes do VitePWA para entrarem no precache/manifest coerentemente.
+      name: "emit-seo-pages",
+      apply: "build",
+      generateBundle() {
+        for (const f of seoFiles()) {
+          this.emitFile({ type: "asset", fileName: f.fileName, source: f.source });
+        }
+      },
+    },
     VitePWA({
       // SW custom (src/sw.js) para suportar Web Push, mantendo o precache.
       strategies: "injectManifest",
@@ -41,6 +53,9 @@ export default defineConfig({
       includeAssets: ["favicon.svg"],
       injectManifest: {
         globPatterns: ["**/*.{js,css,html,svg,webmanifest}"],
+        // As páginas de checklist são conteúdo de SEO servido pelo nginx; não
+        // fazem parte do app e inflariam o precache (a da Copa lista 980 itens).
+        globIgnores: ["colecoes/**"],
       },
       manifest: {
         name: "TrocaFig",

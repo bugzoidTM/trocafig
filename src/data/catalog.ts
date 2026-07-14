@@ -19,6 +19,13 @@ export type Collectible = {
   kind: "album" | "cards";
   publisher: string;
   prefix: string; // prefixo dos ids no banco; "" somente no copa2026 (legado)
+  slug: string; // /colecoes/<slug>/ — página pública de checklist (SEO)
+  seoTitle: string; // <title> da página pública
+  seoDescription: string;
+  // Total IMPRESSO na carta (Pokémon TCG: "161/131" — as secretas passam do
+  // total). É a notação que o colecionador usa e busca; sem isso a página
+  // pública listaria só o id interno ("PRE 161"), que ninguém procura.
+  officialBase?: number;
   groups: GroupBlock[];
   total: number;
 };
@@ -36,6 +43,10 @@ type NumberedSpec = {
   short: string;
   tag: string;
   publisher: string;
+  slug: string;
+  seoTitle: string;
+  seoDescription: string;
+  officialBase?: number;
   groups: { label: string; sections: RangeSection[] }[];
 };
 
@@ -70,6 +81,10 @@ function buildNumbered(spec: NumberedSpec): Collectible {
     kind: "cards",
     publisher: spec.publisher,
     prefix,
+    slug: spec.slug,
+    seoTitle: spec.seoTitle,
+    seoDescription: spec.seoDescription,
+    officialBase: spec.officialBase,
     groups,
     total,
   };
@@ -83,6 +98,11 @@ const COPA2026: Collectible = {
   kind: "album",
   publisher: "Panini",
   prefix: "",
+  slug: "album-copa-2026",
+  seoTitle:
+    "Checklist do álbum da Copa 2026 (Panini) — lista completa das 980 figurinhas",
+  seoDescription:
+    "Lista completa das 980 figurinhas do álbum da Copa do Mundo 2026 da Panini, seleção por seleção (BRA 1 a BRA 20, ARG, FRA, ESP...). Marque suas repetidas no TrocaFig e ache quem troca com você na sua cidade.",
   groups: ALBUM,
   total: TOTAL_STICKERS,
 };
@@ -96,6 +116,11 @@ const ADRENALYN = buildNumbered({
   short: "Adrenalyn XL",
   tag: "AXL",
   publisher: "Panini",
+  slug: "adrenalyn-xl-copa-2026",
+  seoTitle:
+    "Checklist Adrenalyn XL Copa 2026 — lista completa dos 630 cards (Panini)",
+  seoDescription:
+    "Numeração completa dos 630 cards do Adrenalyn XL da Copa 2026, por bloco: Golden Baller (1-9), seleções (10-513), Contenders (514-549), Top Keepers, Goal Machines, Eternos 22. Marque seus repetidos e troque de graça.",
   groups: [
     {
       label: "Golden Baller",
@@ -163,6 +188,12 @@ const HEROIS_EXCELSOS = buildNumbered({
   short: "Heróis Excelsos",
   tag: "ME2.5",
   publisher: "Copag",
+  slug: "pokemon-herois-excelsos",
+  seoTitle:
+    "Checklist Heróis Excelsos (ME2.5) — numeração das 295 cartas Pokémon TCG",
+  seoDescription:
+    "Numeração completa de Megaevolução: Heróis Excelsos — 217 cartas da base (1/217 a 217/217) mais 78 secretas (218/217 a 295/217). Marque as suas repetidas e ache com quem trocar perto de você.",
+  officialBase: 217,
   groups: [
     {
       label: "Base 1–75",
@@ -191,6 +222,12 @@ const PRISMATICAS = buildNumbered({
   short: "Evol. Prismáticas",
   tag: "PRE",
   publisher: "Copag",
+  slug: "pokemon-evolucoes-prismaticas",
+  seoTitle:
+    "Checklist Evoluções Prismáticas (PRE) — numeração das 180 cartas Pokémon TCG",
+  seoDescription:
+    "Numeração completa de Evoluções Prismáticas: 131 cartas da base (1/131 a 131/131) mais 49 secretas (132/131 a 180/131). Marque as suas repetidas e troque de graça no TrocaFig.",
+  officialBase: 131,
   groups: [
     {
       label: "Base 1–66",
@@ -237,4 +274,16 @@ export function displayId(itemId: string): string {
   const c = collectibleOf(itemId);
   if (!c.prefix) return itemId;
   return `${c.tag} ${itemId.slice(c.prefix.length)}`;
+}
+
+// Notação que o COLECIONADOR usa (e busca no Google) — usada nas páginas
+// públicas de checklist: "BRA 10", "161/131" (Pokémon), "AXL 245".
+export function publicLabel(c: Collectible, itemId: string): string {
+  if (!c.prefix) return itemId;
+  const n = itemId.slice(c.prefix.length);
+  return c.officialBase ? `${n}/${c.officialBase}` : `${c.tag} ${n}`;
+}
+
+export function collectibleBySlug(slug: string | undefined): Collectible | undefined {
+  return COLLECTIBLES.find((c) => c.slug === slug);
 }

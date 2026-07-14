@@ -1,7 +1,7 @@
 // Service worker custom (Web Push + precache offline).
 // Compilado/empacotado pelo vite-plugin-pwa (injectManifest).
 import { precacheAndRoute, createHandlerBoundToURL } from "workbox-precaching";
-import { NavigationRoute, registerRoute } from "workbox-routing";
+import { NavigationRoute, registerRoute, setCatchHandler } from "workbox-routing";
 import { clientsClaim } from "workbox-core";
 
 self.skipWaiting();
@@ -10,9 +10,20 @@ clientsClaim();
 // precache dos assets do build
 precacheAndRoute(self.__WB_MANIFEST);
 
-// SPA: navegações offline caem no index.html (menos /api)
+// SPA: navegações offline caem no index.html (menos /api e as páginas públicas
+// de checklist, que são HTML estático servido pelo nginx — ver scripts/seo-pages.ts)
 const navHandler = createHandlerBoundToURL("index.html");
-registerRoute(new NavigationRoute(navHandler, { denylist: [/^\/api\//] }));
+registerRoute(
+  new NavigationRoute(navHandler, { denylist: [/^\/api\//, /^\/colecoes\//] })
+);
+
+// Offline em /colecoes/ (fora do precache, e a rede caiu): em vez da tela de
+// erro do navegador dentro do PWA, devolve o app — que tem a rota React
+// equivalente (src/pages/Collection.tsx).
+setCatchHandler(async ({ request }) => {
+  if (request.mode === "navigate") return navHandler({ request });
+  return Response.error();
+});
 
 // ---- Web Push ----
 self.addEventListener("push", (event) => {
