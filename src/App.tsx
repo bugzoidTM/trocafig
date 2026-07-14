@@ -5,7 +5,7 @@ import { ToastProvider } from "./components/ui/Toast";
 import { AppLayout } from "./components/AppLayout";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { Landing } from "./pages/Landing";
-import { Collection } from "./pages/Collection";
+import { Collection, CollectionsHub } from "./pages/Collection";
 import { Auth } from "./pages/Auth";
 import { Invite } from "./pages/Invite";
 import { Onboarding } from "./pages/Onboarding";
@@ -26,6 +26,7 @@ export function App() {
           <Routes>
             <Route path="/" element={<Landing />} />
             {/* fallback do HTML estático de /colecoes/ — ver src/pages/Collection.tsx */}
+            <Route path="/colecoes" element={<CollectionsHub />} />
             <Route path="/colecoes/:slug" element={<Collection />} />
             <Route path="/entrar" element={<Auth />} />
             <Route path="/convite/:userId" element={<Invite />} />

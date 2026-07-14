@@ -12,6 +12,70 @@ import { Stamp } from "../components/ui/Stamp";
 //      /colecoes/) — o SW responde a navegação com o app; sem esta rota, o
 //      catch-all mandaria a pessoa para a home, matando a visita orgânica;
 //   2. offline — o setCatchHandler do SW devolve o app.
+// Hub (/colecoes/) — mesma razão de existir da rota acima: sem ela, quem tem o
+// SW antigo cai na home ao abrir o hub.
+export function CollectionsHub() {
+  return (
+    <div className="mx-auto max-w-3xl px-5 pb-16">
+      <header className="flex items-center justify-between py-6">
+        <Link to="/" className="flex items-center gap-2">
+          <span className="grid h-8 w-8 place-items-center rounded-[7px] border border-line bg-surface font-display text-sm font-700 text-lime">
+            TF
+          </span>
+          <span className="font-display text-lg font-700 tracking-tight text-title">
+            TrocaFig
+          </span>
+        </Link>
+        <Link
+          to="/entrar?modo=cadastro"
+          className="text-sm font-500 text-muted transition-colors hover:text-title"
+        >
+          Criar conta grátis
+        </Link>
+      </header>
+
+      <h1 className="mt-6 font-display text-3xl font-700 tracking-tight text-title">
+        Checklists para trocar suas repetidas
+      </h1>
+      <p className="mt-4 text-[15px] leading-relaxed text-muted">
+        Escolha a sua coleção, confira a numeração completa e marque o que você
+        tem sobrando e o que ainda falta. A gente acha quem troca com você, de
+        preferência na sua cidade. Grátis, sem instalar nada.
+      </p>
+
+      <div className="mt-8 grid gap-3">
+        {COLLECTIBLES.map((c) => (
+          <a
+            key={c.id}
+            href={`/colecoes/${c.slug}/`}
+            className="flex items-center gap-4 rounded-card border border-line bg-surface p-5 transition-colors hover:border-lime/40"
+          >
+            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-[10px] border border-line bg-base">
+              {c.kind === "album" ? (
+                <BookOpen size={18} className="text-lime" />
+              ) : (
+                <Layers size={18} className="text-lime" />
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="font-display text-[15px] font-700 leading-tight text-title">
+                {c.title}
+              </p>
+              <p className="mt-1 text-[13px] text-muted">
+                {c.publisher} ·{" "}
+                <span className="tabular text-faint">
+                  {c.total} {c.kind === "album" ? "figurinhas" : "cards"}
+                </span>
+              </p>
+            </div>
+            <ArrowRight size={17} className="shrink-0 text-lime" />
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function Collection() {
   const { slug } = useParams();
   const c = collectibleBySlug(slug);
