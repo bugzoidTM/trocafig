@@ -63,6 +63,19 @@ Link: **https://trocafig.nutef.com** · Grátis, sem instalar nada.
 3. **Grupos de WhatsApp de colecionadores locais** — pouca gente, mas é onde a
    troca física realmente acontece (o match do app prioriza a mesma cidade).
 
+## Páginas de checklist (use como isca nos grupos)
+
+Cada coleção tem uma página pública com a numeração completa — mais útil de
+compartilhar do que a home, porque a pessoa já cai no conteúdo que procurava:
+
+- https://trocafig.nutef.com/colecoes/album-copa-2026/
+- https://trocafig.nutef.com/colecoes/adrenalyn-xl-copa-2026/
+- https://trocafig.nutef.com/colecoes/pokemon-herois-excelsos/
+- https://trocafig.nutef.com/colecoes/pokemon-evolucoes-prismaticas/
+
+Qualquer link do site agora abre com card (imagem + título) no WhatsApp,
+Facebook e Discord.
+
 ## O que medir
 
 O relatório do agente CEO chega todo dia às 07:30 e mostra cadastros nas últimas
