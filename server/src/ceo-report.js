@@ -84,31 +84,64 @@ const feedbackTotal = (await one(`SELECT count(*)::int AS n FROM feedback`)).n;
 const errCount = Number(process.env.ERR_COUNT || 0);
 const errSample = (process.env.ERR_SAMPLE || "").trim();
 
-// ---- recomendações data-driven (heurísticas simples) ----
+// ---- recomendações data-driven ----
+//
+// Regra de ouro: nunca recomendar "broadcast" sem olhar o ALCANCE real. O push
+// só chega a quem autorizou notificação; com a base atual isso é uma fração
+// mínima, então sugerir broadcast como solução de reativação é conselho ruim —
+// a alavanca real vira aquisição externa (divulgação onde o público já está).
+// O e-mail para usuários foi descartado pelo Elenilton (decisão de 2026-07-14),
+// então não é sugerido aqui.
 const recs = [];
 const pushPct = users.total ? Math.round((100 * push.usuarios) / users.total) : 0;
-if (pushPct < 30)
-  recs.push(
-    `Só ${push.usuarios}/${users.total} usuários (${pushPct}%) têm push ativo — acompanhar a conversão do banner de notificações; sem push, aviso de troca e de update não chegam.`
-  );
-if (users.h24 === 0 && users.d7 <= 1)
-  recs.push(
-    "Cadastros estagnados na semana — vale divulgar as coleções novas (Adrenalyn XL e Pokémon TCG) em grupos de troca e usar o convite por cidade."
-  );
+const alcanceUtil = push.usuarios >= 5 && pushPct >= 30;
+
 const bugs24h = feedbacks24h.filter((f) => f.kind === "bug").length;
 if (bugs24h > 0)
-  recs.push(`${bugs24h} bug(s) reportado(s) nas últimas 24h — priorizar triagem (detalhes abaixo).`);
-if (convs.ativas7d === 0 && convs.total > 0)
   recs.push(
-    "Nenhuma conversa ativa nos últimos 7 dias — considerar um broadcast de reativação (ex.: anunciar as coleções novas)."
+    `${bugs24h} bug(s) reportado(s) nas últimas 24h — priorizar triagem (texto completo abaixo).`
   );
+
+if (errCount > 0)
+  recs.push(
+    `${errCount} linha(s) de erro no log da API nas últimas 24h — amostra no fim do e-mail.`
+  );
+
+// Aquisição: a base não cresce → o gargalo é topo de funil, não o produto.
+if (users.d7 === 0)
+  recs.push(
+    `Zero cadastros em 7 dias (base parada em ${users.total}). O gargalo é aquisição: divulgar onde o público já está — grupos de troca de figurinhas, comunidades de Pokémon TCG e de cards da Copa. Use o kit em marketing/divulgacao.md e o convite por cidade dentro do app.`
+  );
+else if (users.d7 <= 1)
+  recs.push(
+    `Só ${users.d7} cadastro(s) em 7 dias — ritmo de aquisição insuficiente; reforçar divulgação nos grupos de troca (marketing/divulgacao.md).`
+  );
+
+// Alcance do push: dizer o número e o que ele PERMITE (ou não) fazer.
+if (!alcanceUtil)
+  recs.push(
+    `Push alcança ${push.usuarios}/${users.total} usuários (${pushPct}%) — alcance baixo demais para reativar a base por notificação. Broadcast só vale a pena a partir de ~5 usuários e 30%; até lá, o caminho é trazer gente de volta pelo próprio canal de origem (grupos/divulgação) e deixar o banner de notificação converter quem abrir o app.`
+  );
+
+// Adoção das coleções novas — só recomenda broadcast se ele realmente alcançar.
 const novasColecoes = porColecao.filter((c) => c.colecao !== "Álbum Copa 2026");
 if (novasColecoes.length === 0)
   recs.push(
-    "Ninguém marcou itens das coleções novas ainda — broadcast apresentando cards Adrenalyn XL e Pokémon TCG pode destravar a adoção."
+    alcanceUtil
+      ? "Ninguém marcou itens das coleções novas (Adrenalyn XL / Pokémon TCG) — um broadcast push apresentando-as pode destravar a adoção."
+      : "Ninguém marcou itens das coleções novas (Adrenalyn XL / Pokémon TCG). Sem alcance de push, a adoção depende de atrair colecionadores desses nichos de fora: divulgar nas comunidades de Pokémon TCG e Adrenalyn (o app já mostra as coleções na landing)."
   );
-if (errCount > 0)
-  recs.push(`${errCount} linha(s) de erro no log da API nas últimas 24h — amostra no fim do e-mail.`);
+
+// Engajamento da base existente.
+if (convs.ativas7d === 0 && convs.total > 0)
+  recs.push(
+    `Nenhuma conversa ativa em 7 dias (${convs.total} no total). Sem canal de alcance, tratar a base atual como fria e focar em novos cadastros — a densidade por cidade é o que faz o match acontecer.`
+  );
+if (trades.confirmadas === 0 && convs.total > 0)
+  recs.push(
+    "Nenhuma troca confirmada pelos dois lados até agora — se aparecerem conversas ativas sem confirmação, investigar se o botão 'Troca realizada' está sendo encontrado."
+  );
+
 if (!recs.length) recs.push("Sem alertas hoje. Métricas estáveis.");
 
 // ---- composição do e-mail ----

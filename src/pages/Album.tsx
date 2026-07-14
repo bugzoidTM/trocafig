@@ -86,6 +86,10 @@ export function Album() {
         <div className="no-scrollbar -mx-5 mt-4 flex gap-2 overflow-x-auto px-5">
           {COLLECTIBLES.map((c) => {
             const active = c.id === activeCollectible.id;
+            // coleção nova para este usuário: existe e ele ainda não marcou nada nela
+            const untouched =
+              !!c.prefix &&
+              !Object.keys(collection).some((id) => id.startsWith(c.prefix));
             return (
               <button
                 key={c.id}
@@ -102,6 +106,12 @@ export function Album() {
                   <Layers size={13} />
                 )}
                 {c.short}
+                {/* cor por valor: `text-base` colidiria com o text-[9px] */}
+                {untouched && (
+                  <span className="rounded-full bg-coral px-1.5 py-0.5 font-display text-[9px] font-700 uppercase leading-none text-[#0A0A0A]">
+                    novo
+                  </span>
+                )}
               </button>
             );
           })}

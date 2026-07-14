@@ -18,6 +18,14 @@ export default {
         display: ['"Space Grotesk"', "system-ui", "sans-serif"],
         sans: ['"Inter"', "system-ui", "sans-serif"],
       },
+      // O app inteiro usa font-500/600/700, que NÃO são utilitários nativos do
+      // Tailwind (o padrão é font-medium/semibold/bold). Sem isto, nenhuma
+      // classe de peso gerava CSS e todo texto caía em 400.
+      fontWeight: {
+        500: "500",
+        600: "600",
+        700: "700",
+      },
       borderRadius: {
         card: "12px",
         btn: "8px",

@@ -1,10 +1,11 @@
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, MapPin, Smartphone, Zap } from "lucide-react";
+import { ArrowRight, BookOpen, Layers, MapPin, Smartphone, Zap } from "lucide-react";
 import { useEffect } from "react";
 import { Stamp } from "../components/ui/Stamp";
 import { Perforation } from "../components/ui/Perforation";
 import { Flag } from "../components/ui/Flag";
 import { useApp } from "../context/AppContext";
+import { COLLECTIBLES } from "../data/catalog";
 
 export function Landing() {
   const { user, onboarded } = useApp();
@@ -117,6 +118,48 @@ export function Landing() {
         </div>
       </section>
 
+      {/* ── Coleções ─────────────────────────────────────────────────── */}
+      <section className="mt-20 md:mt-28">
+        <p className="mb-2 font-display text-xs font-600 uppercase tracking-widest text-lime">
+          Coleções
+        </p>
+        <h2 className="font-display text-3xl font-700 tracking-tight text-title sm:text-4xl">
+          Não é só o álbum da Copa
+        </h2>
+        <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-muted">
+          Marque suas repetidas em qualquer uma delas — o match cruza coleção por
+          coleção, com gente da sua cidade.
+        </p>
+
+        <div className="mt-10 grid gap-4 sm:grid-cols-2">
+          {COLLECTIBLES.map((c) => (
+            <div
+              key={c.id}
+              className="flex items-center gap-4 rounded-card border border-line bg-surface p-5"
+            >
+              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-[10px] border border-line bg-base">
+                {c.kind === "album" ? (
+                  <BookOpen size={18} className="text-lime" />
+                ) : (
+                  <Layers size={18} className="text-lime" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="font-display text-[15px] font-700 leading-tight text-title">
+                  {c.title}
+                </p>
+                <p className="mt-1 text-[13px] text-muted">
+                  {c.publisher} ·{" "}
+                  <span className="tabular text-faint">
+                    {c.total} {c.kind === "album" ? "figurinhas" : "cards"}
+                  </span>
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
       {/* ── Por que TrocaFig ─────────────────────────────────────────── */}
       <section className="mt-20 md:mt-28">
         <p className="mb-2 font-display text-xs font-600 uppercase tracking-widest text-lime">
@@ -165,10 +208,10 @@ export function Landing() {
       {/* ── CTA final ────────────────────────────────────────────────── */}
       <section className="mt-20 mb-4 rounded-card border border-line bg-surface p-8 text-center md:mt-28 md:p-14">
         <Stamp tone="lime" className="mb-5 inline-block">
-          Copa 2026
+          Grátis
         </Stamp>
         <h2 className="font-display text-3xl font-700 tracking-tight text-title sm:text-4xl">
-          Seu álbum completo <span className="text-lime">está a uma troca de distância.</span>
+          Sua coleção completa <span className="text-lime">está a uma troca de distância.</span>
         </h2>
         <p className="mx-auto mt-4 max-w-md text-[15px] leading-relaxed text-muted">
           Junte-se a quem já está trocando. Grátis, sem fila de espera.

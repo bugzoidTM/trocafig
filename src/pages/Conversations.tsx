@@ -108,7 +108,7 @@ export function Conversations() {
                       : c.lastBody ?? "Conversa iniciada — diga oi!"}
                   </p>
                   {c.unread > 0 ? (
-                    <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-lime px-1.5 font-display text-[11px] font-700 text-base">
+                    <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-lime px-1.5 font-display text-[11px] font-700 text-[#0A0A0A]">
                       {c.unread}
                     </span>
                   ) : (
